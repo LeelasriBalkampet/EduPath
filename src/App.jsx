@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import api from "./utils/api";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -9,6 +11,10 @@ import NotFound from "./pages/NotFound";
 const queryClient = new QueryClient();
 
 function App() {
+  useEffect(() => {
+    // Ping backend to wake up sleeping server
+    api.ping();
+  }, []);
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

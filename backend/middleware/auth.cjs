@@ -14,7 +14,7 @@ const authenticate = async (req, res, next) => {
         const token = authHeader.substring(7); // Remove 'Bearer ' prefix
 
         // Verify token
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'edupath_super_secret_jwt_key_2026');
 
         // Get user from database
         const user = await User.findById(decoded.userId).select('-password');
@@ -61,7 +61,7 @@ const optionalAuth = async (req, res, next) => {
 
         if (authHeader && authHeader.startsWith('Bearer ')) {
             const token = authHeader.substring(7);
-            const decoded = jwt.verify(token, process.env.JWT_SECRET);
+            const decoded = jwt.verify(token, process.env.JWT_SECRET || 'edupath_super_secret_jwt_key_2026');
             const user = await User.findById(decoded.userId).select('-password');
 
             if (user) {

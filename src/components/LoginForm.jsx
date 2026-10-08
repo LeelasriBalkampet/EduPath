@@ -4,14 +4,17 @@ import {
   ShieldCheck,
   ArrowLeft,
   Loader2,
-  Mail,
-  Lock,
+  Server,
+  AlertCircle
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+
 export default function LoginForm({ role, onBack, onSuccess, onRegister }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [serverWaking, setServerWaking] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const { login } = useAuth();
 
@@ -20,41 +23,55 @@ export default function LoginForm({ role, onBack, onSuccess, onRegister }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setErrorMessage("");
 
     if (!email.trim() || !password.trim()) {
-      alert("Please enter both email and password");
+      setErrorMessage("Please enter both email and password.");
       return;
     }
 
     setIsLoading(true);
+    setServerWaking(false);
+
+    // If server takes longer than 2.5s, it is waking up from Render free-tier sleep
+    const wakeTimer = setTimeout(() => {
+      setServerWaking(true);
+    }, 2500);
 
     try {
-      const success = await login(email, password, role);
+      const result = await login(email, password, role);
+      clearTimeout(wakeTimer);
 
-      if (success) {
-        alert(`Logged in successfully as ${role}`);
+      if (result && (result === true || result.success)) {
         onSuccess();
       } else {
-        alert(
-          isAdmin
-            ? "Invalid admin credentials.\nTry: admin@edupath.com / admin123"
-            : "Invalid credentials.\nTry: rahul@student.com / student123"
-        );
+        const errorText = result?.error || "Invalid credentials";
+        if (errorText.toLowerCase().includes("failed to fetch") || errorText.toLowerCase().includes("networkerror")) {
+          setErrorMessage("The cloud server is still waking up. Please wait 10 seconds and click Login again!");
+        } else {
+          setErrorMessage(
+            isAdmin
+              ? "Invalid credentials. Try: admin@edupath.com / admin123"
+              : "Invalid credentials. Try: rahul@student.com / student123"
+          );
+        }
       }
-    } catch {
-      alert("An unexpected error occurred");
+    } catch (err) {
+      clearTimeout(wakeTimer);
+      setErrorMessage(err.message || "An unexpected error occurred. Please check your connection.");
     } finally {
       setIsLoading(false);
+      setServerWaking(false);
     }
   };
 
   return (
     <div className="min-h-screen gradient-hero flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-card/95 border rounded-2xl p-6 animate-scale-in relative">
+      <div className="w-full max-w-md bg-card/95 border rounded-2xl p-6 animate-scale-in relative shadow-xl">
         {/* Back */}
         <button
           onClick={onBack}
-          className="absolute top-4 left-4 p-2 rounded-lg hover:bg-accent/10"
+          className="absolute top-4 left-4 p-2 rounded-lg hover:bg-accent/10 transition"
         >
           <ArrowLeft className="w-5 h-5 text-muted-foreground" />
         </button>
@@ -78,6 +95,27 @@ export default function LoginForm({ role, onBack, onSuccess, onRegister }) {
           </p>
         </div>
 
+        {/* Server Waking Notification */}
+        {serverWaking && (
+          <div className="mt-4 p-3.5 bg-amber-500/10 border border-amber-500/25 rounded-xl text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2.5 animate-fade-in">
+            <Server className="w-4 h-4 text-amber-600 dark:text-amber-400 mt-0.5 flex-shrink-0 animate-pulse" />
+            <div>
+              <p className="font-semibold">Waking up cloud backend...</p>
+              <p className="mt-0.5 text-amber-600/90 dark:text-amber-400/90 leading-relaxed">
+                Free-tier cloud servers (Render) sleep after 15 minutes of inactivity. First request takes ~30–50s to start. Subsequent logins will be instant!
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Error Notification */}
+        {errorMessage && (
+          <div className="mt-4 p-3 bg-destructive/10 border border-destructive/20 rounded-xl text-xs text-destructive flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4 mt-6">
           <div className="space-y-1">
@@ -89,11 +127,11 @@ export default function LoginForm({ role, onBack, onSuccess, onRegister }) {
               placeholder={
                 isAdmin
                   ? "admin@edupath.com"
-                  : "your.email@student.com"
+                  : "rahul@student.com"
               }
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full h-12 px-4 border rounded-lg"
+              className="w-full h-12 px-4 border rounded-lg bg-background focus:ring-2 focus:ring-primary/40 outline-none transition"
             />
           </div>
 
@@ -104,20 +142,20 @@ export default function LoginForm({ role, onBack, onSuccess, onRegister }) {
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full h-12 px-4 border rounded-lg"
+              className="w-full h-12 px-4 border rounded-lg bg-background focus:ring-2 focus:ring-primary/40 outline-none transition"
             />
           </div>
 
           <button
             type="submit"
             disabled={isLoading}
-            className={`w-full h-12 rounded-lg flex items-center justify-center gap-2 text-white ${isAdmin ? "bg-accent" : "bg-primary"
-              }`}
+            className={`w-full h-12 rounded-lg flex items-center justify-center gap-2 text-white font-medium shadow-md transition ${isAdmin ? "bg-accent hover:opacity-95" : "bg-primary hover:opacity-95"
+              } ${isLoading ? "opacity-80 cursor-not-allowed" : ""}`}
           >
             {isLoading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Logging in...
+                {serverWaking ? "Connecting to server..." : "Logging in..."}
               </>
             ) : (
               "Login"

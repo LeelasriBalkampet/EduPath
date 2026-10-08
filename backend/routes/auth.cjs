@@ -10,7 +10,7 @@ const router = express.Router();
 const generateToken = (userId) => {
     return jwt.sign(
         { userId },
-        process.env.JWT_SECRET,
+        process.env.JWT_SECRET || 'edupath_super_secret_jwt_key_2026',
         { expiresIn: process.env.JWT_EXPIRE || '7d' }
     );
 };

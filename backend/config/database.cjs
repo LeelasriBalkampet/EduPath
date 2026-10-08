@@ -6,10 +6,10 @@ const connectDB = async () => {
 
     await mongoose.connect(mongoURI);
 
-    console.log('✅ MongoDB Connected Successfully');
-    console.log(`📊 Database: ${mongoose.connection.name}`);
+    console.log('MongoDB Connected Successfully');
+    console.log(`Database: ${mongoose.connection.name}`);
   } catch (error) {
-    console.error('❌ MongoDB Connection Error:', error.message);
+    console.error('MongoDB Connection Error:', error.message);
     // Retry connection after 5 seconds
     setTimeout(connectDB, 5000);
   }
@@ -17,11 +17,11 @@ const connectDB = async () => {
 
 // Handle connection events
 mongoose.connection.on('disconnected', () => {
-  console.log('⚠️  MongoDB Disconnected. Attempting to reconnect...');
+  console.log('MongoDB Disconnected. Attempting to reconnect...');
 });
 
 mongoose.connection.on('error', (err) => {
-  console.error('❌ MongoDB Error:', err);
+  console.error('MongoDB Error:', err);
 });
 
 module.exports = connectDB;

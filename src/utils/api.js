@@ -1,11 +1,32 @@
 // API utility for making authenticated requests to the backend
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://edupath-6djz.onrender.com';
-
+const getBaseUrl = () => {
+    if (import.meta.env.VITE_API_URL) {
+        return import.meta.env.VITE_API_URL;
+    }
+    if (typeof window !== 'undefined') {
+        if (localStorage.getItem('edupath_api_url')) {
+            return localStorage.getItem('edupath_api_url');
+        }
+        if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+            return 'http://localhost:5000';
+        }
+    }
+    return 'https://edupath-6djz.onrender.com';
+};
 
 class ApiClient {
     constructor() {
-        this.baseURL = API_BASE_URL;
+        this.baseURL = getBaseUrl();
+    }
+
+    // Pre-warm the backend server (wakes up free-tier cloud containers)
+    async ping() {
+        try {
+            await fetch(`${this.baseURL}/`, { method: 'GET', mode: 'cors' });
+        } catch {
+            // Silently ignore background ping errors
+        }
     }
 
     // Get auth token from localStorage

@@ -10,13 +10,13 @@ const checkData = async () => {
     try {
         const mongoURI = process.env.MONGODB_URI;
         if (!mongoURI) {
-            console.error('❌ MONGODB_URI not found in .env');
+            console.error('MONGODB_URI not found in .env');
             process.exit(1);
         }
 
         console.log('🔍 Connecting to Database...');
         await mongoose.connect(mongoURI);
-        console.log('✅ Connected to MongoDB\n');
+        console.log('Connected to MongoDB\n');
 
         // Check Users
         const userCount = await User.countDocuments();
@@ -29,25 +29,25 @@ const checkData = async () => {
         // Check Quizzes
         const quizCount = await Quiz.countDocuments();
         const quizzes = await Quiz.find({}, 'title topic').limit(5);
-        console.log(`📝 QUIZZES (${quizCount} total):`);
+        console.log(`QUIZZES (${quizCount} total):`);
         quizzes.forEach(q => console.log(`  - ${q.title} (${q.topic})`));
         if (quizCount > 5) console.log('    ... and more');
         console.log('');
 
         // Check Chat Logs
         const chatCount = await ChatHistory.countDocuments();
-        console.log(`💬 CHAT LOGS: ${chatCount} total records`);
+        console.log(`CHAT LOGS: ${chatCount} total records`);
         console.log('');
 
         // Check Quiz Attempts
         const attemptCount = await QuizAttempt.countDocuments();
-        console.log(`🎯 QUIZ ATTEMPTS: ${attemptCount} total records`);
+        console.log(`QUIZ ATTEMPTS: ${attemptCount} total records`);
         console.log('');
 
         console.log('--- Inspection Complete ---');
         process.exit(0);
     } catch (error) {
-        console.error('❌ Error checking database:', error.message);
+        console.error('Error checking database:', error.message);
         process.exit(1);
     }
 };

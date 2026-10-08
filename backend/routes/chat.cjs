@@ -37,29 +37,10 @@ router.post('/', optionalAuth, validationRules.chatMessage, validate, async (req
             responseText = await getChatResponse(message, language, historyMessages);
         } catch (aiError) {
             console.error('AI Service Error:', aiError);
-            // Fallback to static responses if AI fails
-            const DSA_RESPONSES = {
-                'binary search': {
-                    en: 'Binary Search is an efficient algorithm for finding an element in a sorted array. Time Complexity: O(log n).',
-                    hi: 'बाइनरी सर्च एक कुशल एल्गोरिदम है जो सॉर्ट किए गए ऐरे में एलिमेंट खोजने के लिए उपयोग होता है।',
-                    te: 'బైనరీ సెర్చ్ సార్ట్ చేసిన అర్రేలో ఎలిమెంట్‌ను కనుగొనడానికి సమర్థవంతమైన అల్గారిథమ్.'
-                },
-                // Add more if needed or just a generic error
-            };
-            const query = message.toLowerCase();
-            let staticResponse = {
-                en: "I'm having trouble connecting to my brain right now. Please try again later.",
-                hi: "मुझे अभी कनेक्ट करने में समस्या हो रही है। कृपया बाद में पुनः प्रयास करें।",
-                te: "నాకు ఇప్పుడు కనెక్ట్ కావడంలో ఇబ్బంది ఉంది. దయచేసి తర్వాత మళ్లీ ప్రయత్నించండి."
-            };
-
-            for (const [key, translations] of Object.entries(DSA_RESPONSES)) {
-                if (query.includes(key)) {
-                    staticResponse = translations;
-                    break;
-                }
-            }
-            responseText = staticResponse[language] || staticResponse.en;
+            const { getChatResponse: fallbackGet } = require('../services/aiService.cjs');
+            responseText = await fallbackGet(message, language, []).catch(() => 
+                "I am your EduPath AI tutor! How can I help you today?"
+            );
         }
 
         // Save chat history if user is authenticated

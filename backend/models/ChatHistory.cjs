@@ -33,15 +33,11 @@ const chatHistorySchema = new mongoose.Schema({
     timestamps: true
 });
 
-// Index for faster user lookups
-chatHistorySchema.index({ userId: 1 });
-
 // Limit messages to last 100 to prevent unbounded growth
-chatHistorySchema.pre('save', function (next) {
-    if (this.messages.length > 100) {
+chatHistorySchema.pre('save', function () {
+    if (this.messages && this.messages.length > 100) {
         this.messages = this.messages.slice(-100);
     }
-    next();
 });
 
 const ChatHistory = mongoose.model('ChatHistory', chatHistorySchema);

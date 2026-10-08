@@ -57,10 +57,10 @@ export function AuthProvider({ children }) {
       api.setToken(response.token);
       setUser(response.user);
 
-      return true;
+      return { success: true };
     } catch (error) {
       console.error('Login error:', error);
-      return false;
+      return { success: false, error: error.message || 'Login failed' };
     }
   }, []);
 
