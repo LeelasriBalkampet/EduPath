@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import {
   MessageCircle,
   BookOpen,
+  LibraryBig,
   TrendingUp,
   Target,
   GraduationCap,
@@ -10,13 +11,16 @@ import {
 } from "lucide-react";
 
 import AcademicShell from "../ui/AcademicShell";
+import CourseLibrary from "../courses/CourseLibrary";
 import StudentChat from "./StudentChat";
 import QuizList from "./QuizList";
 import LearningPathView from "./LearningPathView";
 import ProgressCharts from "./ProgressCharts";
+import api from "../../utils/api";
 
 const TABS = [
   { id: "dashboard", label: "Overview", icon: TrendingUp },
+  { id: "courses", label: "Courses", icon: LibraryBig },
   { id: "chat", label: "AI Tutor", icon: MessageCircle },
   { id: "quizzes", label: "Assessments", icon: BookOpen },
   { id: "learning-path", label: "Learning plan", icon: Target }
@@ -25,6 +29,14 @@ const TABS = [
 export default function StudentDashboard() {
   const { user, logout, updateLanguage, currentStudent } = useAuth();
   const [activeTab, setActiveTab] = useState("dashboard");
+  const [courses,setCourses]=useState([]);
+  const [coursesUnavailable,setCoursesUnavailable]=useState(false);
+  useEffect(()=>{
+    if(activeTab!=="dashboard")return;
+    let cancelled=false;
+    api.courses.list().then(d=>{if(!cancelled){setCourses((d.courses||[]).filter(c=>c.enrolled));setCoursesUnavailable(false);}}).catch(()=>{if(!cancelled)setCoursesUnavailable(true);});
+    return()=>{cancelled=true;};
+  },[activeTab]);
 
   const student = currentStudent || {};
 
@@ -37,6 +49,8 @@ export default function StudentDashboard() {
 
   const renderContent = () => {
     switch (activeTab) {
+      case "courses":
+        return <CourseLibrary language={student.preferredLanguage || "en"} />;
       case "chat":
         return <StudentChat />;
       case "quizzes":
@@ -48,7 +62,7 @@ export default function StudentDashboard() {
           <div className="space-y-6 animate-fade-in">
             <section className="dashboard-intro">
               <div><h2>Welcome back, {user?.name?.split(" ")[0] || "student"}.</h2><p>Review your progress and decide what to learn next.</p></div>
-              <button className="app-button" onClick={() => setActiveTab("quizzes")}>Start an assessment <ChevronRight size={17}/></button>
+              <button className="app-button" onClick={() => setActiveTab("courses")}>Explore courses <ChevronRight size={17}/></button>
             </section>
             {/* Stats */}
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
@@ -80,6 +94,11 @@ export default function StudentDashboard() {
 
 
 
+            <section className="dashboard-course-strip">
+              <div><h3 className="font-semibold">My courses</h3><p className="text-sm text-muted-foreground">{coursesUnavailable?"Course progress could not load.":courses.length?courses.length+" enrolled · continue learning at your pace":"Create a course and track what you learn."}</p></div>
+              {courses.slice(0,2).map((c,i)=><button key={c._id} onClick={()=>setActiveTab("courses")} className={`dashboard-mini-course course-${i===0?"lavender":"yellow"}`}><strong>{c.title}</strong><span>{c.completed}/{c.lessons.length} lessons · {c.assessedLessons} assessed</span><div className="course-progress-track"><div style={{width:c.progressPercent+"%"}}/></div></button>)}
+              <button className="app-button secondary" onClick={()=>setActiveTab("courses")}>View courses <ChevronRight size={15}/></button>
+            </section>
             <h3 className="section-heading">Continue learning</h3>
             {/* Quick Actions */}
             <div className="grid lg:grid-cols-3 gap-4">

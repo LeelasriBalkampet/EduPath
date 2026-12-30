@@ -97,7 +97,7 @@ export default function ProgressCharts({ topicScores }) {
                 dataKey="score"
                 isAnimationActive={false}
                 maxBarSize={28}
-                fill="hsl(var(--primary))"
+                fill="#7866AB"
                 radius={[0, 4, 4, 0]}
               />
             </BarChart>

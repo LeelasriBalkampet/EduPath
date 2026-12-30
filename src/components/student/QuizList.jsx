@@ -43,7 +43,7 @@ export default function QuizList() {
       <div><h2 className="text-2xl font-bold">Quizzes</h2><p className="text-muted-foreground">Assess your knowledge and verify your understanding.</p></div>
       <section className="rounded-xl border p-5 bg-gradient-to-br from-primary/5 to-accent/5 space-y-4">
         <h3 className="font-semibold text-lg flex items-center gap-2"><Sparkles className="w-5 h-5 text-primary" /> Generate an AI assessment</h3>
-        <p className="text-sm text-muted-foreground">Choose a topic. Your assessment includes an initial quiz and three new applied follow-up questions before your learning score is saved.</p>
+        <p className="text-sm text-muted-foreground">Choose a topic. Your assessment includes confidence ratings, three fresh applied questions, and written reasoning and application before the score is saved.</p>
         <div className="grid gap-3 md:grid-cols-3">
           <label className="text-sm font-medium">Topic
             <input list="edupath-topics" maxLength={100} value={topic} onChange={e => setTopic(e.target.value)} className="mt-1 w-full border rounded-lg px-3 py-2 bg-background" placeholder="e.g. Database joins" />
@@ -71,7 +71,7 @@ export default function QuizList() {
           {quizzes.map(quiz => (
             <button key={quiz._id} disabled={busy} onClick={() => startQuiz(quiz._id)} className="text-left rounded-xl border hover:border-primary/50 transition disabled:opacity-50">
               <div className="p-4 border-b"><div className="flex items-start justify-between"><div className="w-12 h-12 rounded-xl gradient-primary flex items-center justify-center"><BookOpen className="w-6 h-6 text-primary-foreground" /></div><span className="text-xs px-2 py-1 rounded border capitalize">{quiz.difficulty}</span></div><h3 className="text-lg font-semibold mt-3">{quiz.title}</h3></div>
-              <div className="p-4 space-y-3"><span className="inline-block px-2 py-1 rounded-md bg-muted text-sm">{quiz.topic}</span><div className="flex items-center justify-between text-sm text-muted-foreground"><span className="flex items-center gap-1"><Clock className="w-4 h-4" />{quiz.questions.length} + 3 questions</span><ChevronRight className="w-5 h-5" /></div></div>
+              <div className="p-4 space-y-3"><span className="inline-block px-2 py-1 rounded-md bg-muted text-sm">{quiz.topic}</span><div className="flex items-center justify-between text-sm text-muted-foreground"><span className="flex items-center gap-1"><Clock className="w-4 h-4" />{quiz.questions.length} + 3 MCQs + 2 written</span><ChevronRight className="w-5 h-5" /></div></div>
             </button>
           ))}
         </div>}

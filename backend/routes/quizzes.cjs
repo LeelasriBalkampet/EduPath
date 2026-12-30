@@ -4,11 +4,14 @@ const Quiz = require('../models/Quiz.cjs');
 const QuizAttempt = require('../models/QuizAttempt.cjs');
 const AssessmentSession = require('../models/AssessmentSession.cjs');
 const User = require('../models/User.cjs');
+const Course = require('../models/Course.cjs');
+const CourseProgress = require('../models/CourseProgress.cjs');
 const { authenticate, requireRole } = require('../middleware/auth.cjs');
 const { validationRules, validate } = require('../middleware/validation.cjs');
-const { generateQuizQuestions, getLearningPlan } = require('../services/aiService.cjs');
+const { generateContent, generateQuizQuestions, getLearningPlan } = require('../services/aiService.cjs');
 const { DIFFICULTIES, randomizeQuestions, publicQuestions, grade, assessmentResult } = require('../services/assessment.cjs');
 
+const written = require('../services/writtenAssessment.cjs');
 const router = express.Router();
 const student = [authenticate, requireRole('student')];
 const admin = [authenticate, requireRole('admin')];
@@ -31,12 +34,12 @@ function studentQuiz(quiz) {
         source: quiz.source || 'admin', questions: publicQuestions(quiz.questions) };
 }
 function sessionView(s) {
-    return { id: s._id, quizId: s.quizId, title: s.title, topic: s.topic, stage: s.stage,
-        questions: publicQuestions(s.stage === 'initial' ? s.initialQuestions : s.followupQuestions) };
+    return { id: s._id, quizId: s.quizId, courseId: s.courseId, lessonId: s.lessonId, title: s.title, topic: s.topic, stage: s.stage,
+        questions: publicQuestions(s.stage === 'initial' ? s.initialQuestions : s.followupQuestions), requiresWritten: !!s.requiresWritten, writtenPrompts: s.stage === 'verification' ? (s.writtenPrompts || []).map(q=>({_id:q._id,kind:q.kind,text:q.text})) : [] };
 }
 async function startSession(quiz, userId) {
     return AssessmentSession.create({ studentId: userId, quizId: quiz._id, title: quiz.title, topic: quiz.topic,
-        difficulty: quiz.difficulty, initialQuestions: randomizeQuestions(quiz.questions),
+        difficulty: quiz.difficulty, requiresWritten: true, courseId: quiz.courseId, lessonId: quiz.lessonId, initialQuestions: randomizeQuestions(quiz.questions),
         expiresAt: new Date(Date.now() + 24 * 3600000) });
 }
 async function ownedSession(req, res) {
@@ -60,6 +63,23 @@ router.get('/', authenticate, async (req, res) => {
         const quizzes = await Quiz.find(filter).populate('createdBy', 'name').sort({ createdAt: -1 });
         res.json({ count: quizzes.length, quizzes: req.user.role === 'admin' ? quizzes : quizzes.map(studentQuiz) });
     } catch (err) { reportError(res, err, 'Failed to fetch quizzes'); }
+});
+
+router.post('/course/:courseId/:lessonId', ...student, async (req,res) => {
+    try {
+        const {courseId, lessonId}=req.params;
+        if (!validId(courseId)||!validId(lessonId)) return res.status(400).json({error:'Invalid course or lesson'});
+        const c=await Course.findOne({_id:courseId,$or:[{published:true},{createdBy:req.user._id}]});
+        const l=c?.lessons.id(lessonId);
+        if(!l) return res.status(404).json({error:'Lesson not available'});
+        if(!await CourseProgress.exists({studentId:req.user._id,courseId})) return res.status(409).json({error:'Enroll before practicing'});
+        const difficulty={beginner:'easy',intermediate:'medium',advanced:'hard'}[c.level]||'medium';
+        const topic=(c.topic+' — '+l.title).slice(0,180);
+        const questions=await aiGuard(req.user._id,()=>generateQuizQuestions(topic,difficulty,5,[{lesson:l.objective,material:l.explanation,language:c.language}]));
+        const quiz=await Quiz.create({title:l.title+' — lesson practice',topic,difficulty,questions,source:'ai',createdBy:req.user._id,courseId:c._id,lessonId:l._id});
+        const session=await startSession(quiz,req.user._id);
+        res.status(201).json({session:sessionView(session)});
+    } catch(err){reportError(res,err,'Lesson assessment generation failed. Please retry.');}
 });
 
 router.post('/generate', ...student, async (req, res) => {
@@ -150,18 +170,19 @@ router.post('/session/:id/initial', ...student, async (req, res) => {
         if (s.stage === 'verification') return res.json({ session: sessionView(s) });
         if (s.stage !== 'initial') return res.status(409).json({ error: 'Assessment already completed' });
         let initial;
-        try { initial = grade(s.initialQuestions, req.body.answers); } catch (err) { return res.status(400).json({ error: err.message }); }
+        try { initial = grade(s.initialQuestions, req.body.answers); if(s.requiresWritten)written.validConfidence(req.body.answers); } catch (err) { return res.status(400).json({ error: err.message }); }
         const prior = initial.review.slice(0, 10).map(q => ({ question: q.text, correct: q.isCorrect }));
-        const questions = await aiGuard(req.user._id, async () => {
+        const next = await aiGuard(req.user._id, async () => {
             try {
                 const generated = await generateQuizQuestions(s.topic, s.difficulty, 3, prior);
                 const old = new Set(s.initialQuestions.map(q => q.text.trim().toLowerCase()));
                 if (generated.some(q => old.has(q.text.trim().toLowerCase()))) throw new Error('Repeated question');
-                return generated;
+                const prompts = s.requiresWritten ? await written.generateWrittenPrompts(s.topic,initial.review,generateContent) : [];
+                return {questions:generated,prompts};
             } catch { const e = new Error('AI follow-up unavailable. Retry; no mastery score has been recorded.'); e.status = 503; throw e; }
         });
         const updated = await AssessmentSession.findOneAndUpdate({ _id: s._id, stage: 'initial' }, {
-            $set: { stage: 'verification', initialAnswers: req.body.answers, followupQuestions: randomizeQuestions(questions).map(q => ({ ...q, _id: new mongoose.Types.ObjectId() })) }
+            $set: { stage: 'verification', initialAnswers: req.body.answers, followupQuestions: randomizeQuestions(next.questions).map(q => ({ ...q, _id: new mongoose.Types.ObjectId() })), writtenPrompts: next.prompts.map(q=>({...q,_id:new mongoose.Types.ObjectId()})) }
         }, { new: true });
         if (!updated) return res.status(409).json({ error: 'Assessment changed. Retry submission.' });
         res.json({ session: sessionView(updated) });
@@ -204,21 +225,45 @@ router.post('/session/:id/finish', ...student, async (req, res) => {
         let verification;
         if (s.stage === 'verification') {
             try { verification = grade(s.followupQuestions, req.body.answers); } catch (err) { return res.status(400).json({ error: err.message }); }
+            let writtenResult;
+            if(s.requiresWritten){
+                let responses;try{responses=written.validateWritten(s.writtenPrompts,req.body.writtenAnswers);}catch(err){return res.status(400).json({error:err.message});}
+                const key=String(s._id);
+                if(pendingAI.has('written:'+key))return res.status(409).json({error:'Written grading is already in progress. Retry shortly.'});
+                pendingAI.add('written:'+key);
+                try{writtenResult=await written.gradeWritten(responses,generateContent);}
+                catch{return res.status(503).json({error:'Written assessment grading unavailable. Your answers have not been finalized; retry.'});}
+                finally{pendingAI.delete('written:'+key);}
+            }
             // Lock the submitted answers before saving the attempt. Repeated calls use the original locked answers.
             const updated = await AssessmentSession.findOneAndUpdate({ _id: s._id, stage: 'verification' }, {
-                $set: { stage: 'completed', verificationAnswers: req.body.answers }
+                $set: { stage: 'completed', verificationAnswers: req.body.answers, ...(writtenResult?{writtenResult}:{}) }
             }, { new: true });
             s = updated || await AssessmentSession.findById(s._id);
         }
         const initial = grade(s.initialQuestions, s.initialAnswers);
         verification = grade(s.followupQuestions, s.verificationAnswers);
         const result = assessmentResult(initial, verification);
-        const toAnswers = list => list.map(({ questionId, selectedAnswer, isCorrect }) => ({ questionId, selectedAnswer, isCorrect }));
+        if(s.requiresWritten){
+            if(!s.writtenResult)throw Error('Written result missing');
+            result.writtenScore=s.writtenResult.score;
+            result.writtenReview=s.writtenResult.review;
+            result.score=Math.min(result.score,result.writtenScore);
+            result.needsReview=result.needsReview||result.writtenScore<70;
+            result.confidenceProfile=written.confidenceProfile(initial.review,s.initialAnswers);
+            result.evidenceMethod='mcq-confidence-written-rubric';
+        }else result.evidenceMethod='two-stage-mcq';
+
+        const toAnswers = list => list.map(({ questionId, selectedAnswer, isCorrect }) => ({ questionId, selectedAnswer, isCorrect, confidence: s.initialAnswers.find(a=>String(a.questionId)===String(questionId))?.confidence }));
         const saved = await QuizAttempt.findOneAndUpdate({ assessmentSessionId: s._id }, { $setOnInsert: {
-            assessmentSessionId: s._id, studentId: req.user._id, quizId: s.quizId, topic: s.topic,
+            assessmentSessionId: s._id, studentId: req.user._id, quizId: s.quizId, courseId: s.courseId, lessonId: s.lessonId, topic: s.topic,
             ...result, verificationStatus: 'verified', answers: toAnswers(initial.review), verificationAnswers: toAnswers(verification.review), initialReview: initial.review, verificationReview: verification.review, completedAt: new Date()
         } }, { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true });
         await syncTopic(req.user._id, s.topic);
+        if(s.courseId && s.lessonId){
+            const key='evidence.'+String(s.lessonId);
+            await CourseProgress.updateOne({studentId:req.user._id,courseId:s.courseId,$or:[{[key+'.recordedAt']:{$lte:saved.completedAt}},{[key]:{$exists:false}}]},{$set:{[key]:{score:result.score,initialScore:result.initialScore,verificationScore:result.verificationScore,writtenScore:result.writtenScore,attemptId:saved._id,recordedAt:saved.completedAt}}});
+        }
         res.json({ result: { ...result, attemptId: saved._id, quizId: s.quizId, initialReview: initial.review, verificationReview: verification.review } });
     } catch (err) { reportError(res, err, 'Could not save assessment. Retry to recover your result.'); }
 });

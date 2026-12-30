@@ -78,3 +78,12 @@ Backend: `cd backend`, `npm ci`, `npm start`.
 Frontend: `npm ci`, `npm run dev`.
 
 Use your existing account and database. Check language selection, ask questions across subjects, click Listen in Hindi/Telugu, then test the optional online fallback if required. Do not seed or reset the database merely to install this update.
+
+## Course studio and multi-evidence assessment
+
+- Course library: students can generate a private curriculum and enroll in administrator-published courses. Curricula carry language, category, level and 3/5/8 lessons. Each lesson has an objective, AI teaching explanation and labelled resources. Preset topics are generation prompts, not fabricated existing courses.
+- Administrators can generate draft shared courses, publish their own drafts, and add/edit/remove HTTPS resources on lessons. Manual links are labelled separately and never fetched by the server. AI course creation creates a new course rather than replacing existing manual content.
+- Lesson completion is self-reported. Assessment evidence is based on latest recorded assessments for assessed lessons and displayed with the number assessed. These metrics must not be interpreted as equivalent. Existing MongoDB collections remain untouched; new Course and CourseProgress collections are created by MongoDB when used.
+- New assessments collect per-item self-reported confidence (not used to penalize scores), three applied MCQs, then two written questions (reasoning and novel application), each with two rubric criteria. The conservative evidence score is the lowest of initial, follow-up and AI-assisted written scores; this is a proposed heuristic, not a validated mastery measure or cheating detector. Rubrics and answers are retained server-side until submission. Older two-stage sessions remain compatible. AI failure does not produce fabricated written grades; retry or use initial unverified practice.
+- Course generation and written grading use the existing text AI provider keys. No new database or API key is needed for these features. Online voice remains optional and requires the existing Gemini key/model access when the browser voice is unavailable.
+- Testing is simulated locally; validate real Groq responses, MongoDB persistence, multilingual voice, course links and grading against faculty before deployment/research conclusions. Review public Git history separately if historical logs or uploads contained private data; removing them from the new tree does not erase their history.

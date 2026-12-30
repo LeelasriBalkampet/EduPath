@@ -138,9 +138,21 @@ class ApiClient {
         draft: (topic, difficulty) => this.post('/api/quizzes/draft', { topic, difficulty }),
         start: (id) => this.post(`/api/quizzes/${id}/start`, {}),
         submitInitial: (id, answers) => this.post(`/api/quizzes/session/${id}/initial`, { answers }),
-        submitVerification: (id, answers) => this.post(`/api/quizzes/session/${id}/finish`, { answers }),
+        submitVerification: (id, answers, writtenAnswers) => this.post(`/api/quizzes/session/${id}/finish`, { answers, writtenAnswers }),
+        coursePractice: (courseId, lessonId) => this.post(`/api/quizzes/course/${courseId}/${lessonId}`, {}),
         finishPractice: (id, answers) => this.post(`/api/quizzes/session/${id}/practice`, { answers }),
         getAttempts: (studentId) => this.get(`/api/quizzes/attempts/${studentId}`),
+    };
+
+    courses = {
+        list: () => this.get('/api/courses'),
+        generate: data => this.post('/api/courses/generate', data),
+        enroll: id => this.post(`/api/courses/${id}/enroll`, {}),
+        complete: (id, lessonId, completed) => this.put(`/api/courses/${id}/lessons/${lessonId}/completion`, {completed}),
+        publish: (id, published) => this.put(`/api/courses/${id}/publish`, {published}),
+        addResource: (id, lessonId, data) => this.post(`/api/courses/${id}/lessons/${lessonId}/resources`, data),
+        updateResource: (id, lessonId, resourceId, data) => this.put(`/api/courses/${id}/lessons/${lessonId}/resources/${resourceId}`, data),
+        deleteResource: (id, lessonId, resourceId) => this.delete(`/api/courses/${id}/lessons/${lessonId}/resources/${resourceId}`)
     };
 
     // Chat endpoints

@@ -3,7 +3,7 @@ import { GraduationCap, ArrowRight, BookOpen, MessageCircle, Target, CheckCircle
 const features = [
   { icon: BookOpen, title: "Assess your understanding", text: "Take AI-generated quizzes and check your understanding with new application questions." },
   { icon: MessageCircle, title: "Ask your AI tutor", text: "Learn across subjects in English, Hindi or Telugu, with voice input and read-aloud support." },
-  { icon: Target, title: "Study with direction", text: "Follow a personalized study plan based on your assessment results and recommended resources." }
+  { icon: Target, title: "Study with direction", text: "Generate courses, follow their lessons and get targeted study recommendations after assessments." }
 ];
 export default function LandingPage({ onGetStarted, onLogin }) {
   return (

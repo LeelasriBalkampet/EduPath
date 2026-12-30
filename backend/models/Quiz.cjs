@@ -39,6 +39,8 @@ const quizSchema = new mongoose.Schema({
         required: [true, 'Quiz title is required'],
         trim: true
     },
+    courseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
+    lessonId: mongoose.Schema.Types.ObjectId,
     topic: {
         type: String,
         required: [true, 'Topic is required'],

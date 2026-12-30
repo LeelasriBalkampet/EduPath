@@ -9,6 +9,7 @@ const answerSchema = new mongoose.Schema({
         type: Number,
         required: true
     },
+    confidence: { type: String, enum: ['guess','unsure','sure'] },
     isCorrect: {
         type: Boolean,
         required: true
@@ -26,6 +27,8 @@ const quizAttemptSchema = new mongoose.Schema({
         ref: 'Quiz',
         required: true
     },
+    courseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
+    lessonId: mongoose.Schema.Types.ObjectId,
     topic: {
         type: String,
         required: true
@@ -44,6 +47,10 @@ const quizAttemptSchema = new mongoose.Schema({
     assessmentSessionId: { type: mongoose.Schema.Types.ObjectId, ref: 'AssessmentSession' },
     initialScore: Number,
     verificationScore: Number,
+    writtenScore: Number,
+    writtenReview: mongoose.Schema.Types.Mixed,
+    confidenceProfile: mongoose.Schema.Types.Mixed,
+    evidenceMethod: String,
     verificationStatus: { type: String, enum: ['verified', 'legacy'] },
     needsReview: Boolean,
     verificationAnswers: [answerSchema],

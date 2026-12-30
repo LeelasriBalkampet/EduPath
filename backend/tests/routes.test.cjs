@@ -22,13 +22,13 @@ mock('../models/QuizAttempt.cjs',{
     find:()=>query([...attempts.values()])
 });
 mock('../models/User.cjs',{findById:async()=>({topicScores,suggestedResources:[],save:async()=>{}})});
-mock('../services/aiService.cjs',{generateQuizQuestions:async(topic,difficulty,count)=>Array.from({length:count},(_,i)=>question(i+100)),getLearningPlan:async()=>[]});
+mock('../services/aiService.cjs',{generateQuizQuestions:async(topic,difficulty,count)=>Array.from({length:count},(_,i)=>question(i+100)),getLearningPlan:async()=>[],generateContent:async prompt=>prompt.startsWith('Write two')?JSON.stringify([{text:'Explain your selected SQL concept.',criteria:['Defines concept','Explains purpose']},{text:'Apply SQL to a new example.',criteria:['Correct method','Clear result']} ]):JSON.stringify([{met:[true,true],feedback:'Good reasoning'},{met:[true,true],feedback:'Good application'}])});
 mock('../middleware/auth.cjs',{
  authenticate:(req,res,next)=>{if(!req.headers.authorization)return res.sendStatus(401);const who=req.headers.authorization;req.user={_id:who==='other'?otherId:who==='admin'?adminId:studentId,role:who==='admin'?'admin':'student'};next();},
  requireRole:(...roles)=>(req,res,next)=>roles.includes(req.user.role)?next():res.sendStatus(403)
 });
 const app=express();app.use(express.json());app.use('/api/quizzes',require('../routes/quizzes.cjs'));
-const answersFor = questions => questions.map(q=>({questionId:String(q._id),selectedAnswer:q.options.indexOf('B')}));
+const answersFor = questions => questions.map(q=>({questionId:String(q._id),selectedAnswer:q.options.indexOf('B'),confidence:'sure'}));
 test('Mocked HTTP assessment: ownership, hidden keys, two stages, validation, idempotent completion',async t=>{
     const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.on('listening',resolve));t.after(()=>server.close());
     const base='http://127.0.0.1:'+server.address().port+'/api/quizzes';
@@ -46,8 +46,9 @@ test('Mocked HTTP assessment: ownership, hidden keys, two stages, validation, id
     const denied=await call('/session/'+s.id+'/initial',{answers:answersFor(s.questions)},'other');assert.equal(denied.status,404);
     const premature=await call('/session/'+s.id+'/finish',{answers:[]});assert.equal(premature.status,409);
     const initial=await call('/session/'+s.id+'/initial',{answers:answersFor(s.questions)});assert.equal(initial.status,200);assert.equal(attempts.size,0);
-    const f=initial.data.session;assert.equal(f.stage,'verification');assert.equal(f.questions.length,3);assert.equal(f.questions[0].correctAnswer,undefined);
-    const finished=await call('/session/'+s.id+'/finish',{answers:answersFor(f.questions)});assert.equal(finished.status,200);assert.equal(finished.data.result.score,100);assert.equal(attempts.size,1);
+    const f=initial.data.session;assert.equal(f.stage,'verification');assert.equal(f.questions.length,3);assert.equal(f.questions[0].correctAnswer,undefined);assert.equal(f.writtenPrompts.length,2);assert.equal(f.writtenPrompts[0].criteria,undefined);
+    const missing=await call('/session/'+s.id+'/finish',{answers:answersFor(f.questions)});assert.equal(missing.status,400);
+    const finished=await call('/session/'+s.id+'/finish',{answers:answersFor(f.questions),writtenAnswers:f.writtenPrompts.map(q=>({questionId:String(q._id),text:'Concept explanation and application'}))});assert.equal(finished.status,200);assert.equal(finished.data.result.score,100);assert.equal(finished.data.result.writtenScore,100);assert.equal(finished.data.result.confidenceProfile.correctConfident,5);assert.equal(attempts.size,1);
     assert.equal(finished.data.result.initialReview.length,5);assert.equal(finished.data.result.verificationReview.length,3);
     const retry=await call('/session/'+s.id+'/finish',{answers:[]});assert.equal(retry.status,200);assert.equal(retry.data.result.score,100);assert.equal(attempts.size,1);assert.equal(topicScores[0].totalAttempts,1);
     const old=await call('/'+quizId+'/attempt',{answers:[]});assert.equal(old.status,409);

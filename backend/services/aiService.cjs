@@ -293,6 +293,7 @@ async function generateAdditionalResources(topics) {
 }
 
 module.exports = {
+    generateContent,
     generateQuizQuestions,
     getChatResponse,
     getLearningPlan,

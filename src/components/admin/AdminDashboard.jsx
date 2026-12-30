@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import AcademicShell from "../ui/AcademicShell";
+import CourseLibrary from "../courses/CourseLibrary";
 import QuestionManager from "./QuestionManager";
 import StudentList from "./StudentList";
 import AdminAnalytics from "./AdminAnalytics";
@@ -105,6 +106,8 @@ export default function AdminDashboard() {
 
   const renderContent = () => {
     switch (activeTab) {
+      case "courses":
+        return <CourseLibrary admin userId={user?.id || user?._id} />;
       case "questions":
         return <QuestionManager />;
       case "quizBrowser":
@@ -236,6 +239,7 @@ export default function AdminDashboard() {
 
   return <AcademicShell user={user} role="admin" tabs={[
     { id: "overview", label: "Overview", icon: BarChart3 },
+    { id: "courses", label: "Courses", icon: Layers },
     { id: "questions", label: "Questions", icon: BookOpen },
     { id: "quizBrowser", label: "Quiz library", icon: Layers },
     { id: "students", label: "Students", icon: Users },
