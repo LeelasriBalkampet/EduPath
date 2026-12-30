@@ -147,6 +147,11 @@ class ApiClient {
     courses = {
         list: () => this.get('/api/courses'),
         activity: () => this.get('/api/courses/activity'),
+        pulse: () => this.post('/api/courses/activity/pulse', {}),
+        community: () => this.get('/api/courses/community'),
+        shareCommunity: sharing => this.put('/api/courses/community', {sharing}),
+        schedule: (id, lessonId, date) => this.put(`/api/courses/${id}/lessons/${lessonId}/schedule`,{date}),
+        recommendations: (id, lessonId) => this.get(`/api/courses/${id}/lessons/${lessonId}/recommendations`),
         generate: data => this.post('/api/courses/generate', data),
         enroll: id => this.post(`/api/courses/${id}/enroll`, {}),
         complete: (id, lessonId, completed) => this.put(`/api/courses/${id}/lessons/${lessonId}/completion`, {completed}),

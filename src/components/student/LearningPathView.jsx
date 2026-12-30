@@ -551,7 +551,7 @@ export default function LearningPathView() {
                                       className={`truncate flex-1 transition-colors ${res.completed ? "line-through text-muted-foreground" : "group-hover:text-primary"
                                         }`}
                                     >
-                                      {res.title}{res.sourceType === "checked" && " · Checked page"}
+                                      {res.title}{res.sourceType === "checked" && " · Checked page"}{res.sourceType === "curated" && " · Selected reference"}
                                     </a>
 
                                     <span className="text-xs text-muted-foreground px-2 py-0.5 bg-muted rounded">
@@ -607,7 +607,7 @@ export default function LearningPathView() {
                             <ResIcon className="w-4 h-4 text-primary" />
                           </div>
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-semibold truncate group-hover:text-primary transition-colors">{res.title}{res.sourceType === "checked" && " · Checked page"}{res.sourceType === "manual" && " · Admin link"}</p>
+                            <p className="text-sm font-semibold truncate group-hover:text-primary transition-colors">{res.title}{res.sourceType === "checked" && " · Checked page"}{res.sourceType === "curated" && " · Selected reference"}{res.sourceType === "manual" && " · Admin link"}</p>
                             {res.description && <p className="text-xs text-muted-foreground truncate">{res.description}</p>}
                           </div>
                           <span className="text-xs text-muted-foreground px-2 py-0.5 bg-muted rounded">{res.type}</span>
@@ -797,7 +797,7 @@ export default function LearningPathView() {
                                   <ExternalLink className="w-4 h-4 text-primary" />
                                 </div>
                                 <div className="flex-1 min-w-0">
-                                  <p className="text-sm font-semibold truncate group-hover:text-primary transition-colors">{res.title}{res.sourceType === "checked" && " · Checked page"}{res.sourceType === "manual" && " · Admin link"}</p>
+                                  <p className="text-sm font-semibold truncate group-hover:text-primary transition-colors">{res.title}{res.sourceType === "checked" && " · Checked page"}{res.sourceType === "curated" && " · Selected reference"}{res.sourceType === "manual" && " · Admin link"}</p>
                                   {res.description && <p className="text-xs text-muted-foreground truncate">{res.description}</p>}
                                 </div>
                                 <ArrowRight className="w-4 h-4 text-muted-foreground" />

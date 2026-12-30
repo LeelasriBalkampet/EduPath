@@ -3,7 +3,7 @@ const resource = new mongoose.Schema({
   title: { type: String, required: true, maxlength: 200 },
   url: { type: String, required: true, maxlength: 2048 },
   type: { type: String, enum: ['article','video','practice','pdf'], default: 'article' },
-  sourceType: { type: String, enum: ['checked','search','manual'], required: true },
+  sourceType: { type: String, enum: ['checked','search','manual','curated'], required: true },
   description: { type: String, default: '', maxlength: 500 }
 });
 const lesson = new mongoose.Schema({

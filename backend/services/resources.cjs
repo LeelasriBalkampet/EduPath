@@ -1,3 +1,4 @@
+const {curatedResources}=require('./discovery.cjs');
 const catalogue = [
     { match: /data structure|algorithm|array|linked list|stack|queue|tree|graph|sorting|searching|complexity|hashing/i, title: 'OpenDSA — data structures and algorithms', url: 'https://opendsa-server.cs.vt.edu/ODSA/Books/Everything/html/', type: 'article' },
     { match: /data structure|algorithm|sorting|tree|graph/i, title: 'VisuAlgo — algorithm visualizations', url: 'https://visualgo.net/en', type: 'practice' },
@@ -44,6 +45,7 @@ async function checkCatalogue(url, fetcher = fetch) {
     return ok;
 }
 async function resourcesFor(topic, activity = '', fetcher = fetch) {
+    if(fetcher===fetch){const editorial=curatedResources(topic,activity);if(editorial.length)return editorial;}
     const hits = catalogue.filter(c => c.match.test(topic)).slice(0, 2);
     const valid = (await Promise.all(hits.map(async ({ match, ...c }) => await checkCatalogue(c.url, fetcher) ?
         { ...c, sourceType: 'checked', description: 'Catalogue page reachable when checked; review relevance before study.' } : null))).filter(Boolean);
@@ -54,7 +56,7 @@ function safeHttps(url) {
 }
 function presentLegacyResource(r, topic, activity = '') {
     const obj = typeof r.toObject === 'function' ? r.toObject() : { ...r };
-    if (['checked','search','manual'].includes(obj.sourceType) && safeHttps(obj.url)) return obj;
+    if (['checked','search','manual','curated'].includes(obj.sourceType) && safeHttps(obj.url)) return obj;
     return { ...obj, ...search(topic, obj.type === 'video' ? 'video' : 'article', activity), completed: obj.completed || false };
 }
 function presentPlanDays(plan) {

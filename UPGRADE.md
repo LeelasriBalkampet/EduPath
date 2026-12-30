@@ -112,3 +112,29 @@ Use your existing account and database. Check language selection, ask questions 
 - New assessments collect per-item self-reported confidence (not used to penalize scores), three applied MCQs, then two written questions (reasoning and novel application), each with two rubric criteria. The conservative evidence score is the lowest of initial, follow-up and AI-assisted written scores; this is a proposed heuristic, not a validated mastery measure or cheating detector. Rubrics and answers are retained server-side until submission. Older two-stage sessions remain compatible. AI failure does not produce fabricated written grades; retry or use initial unverified practice.
 - Course generation and written grading use the existing text AI provider keys. No new database or API key is needed for these features. Online voice remains optional and requires the existing Gemini key/model access when the browser voice is unavailable.
 - Testing is simulated locally; validate real Groq responses, MongoDB persistence, multilingual voice, course links and grading against faculty before deployment/research conclusions. Review public Git history separately if historical logs or uploads contained private data; removing them from the new tree does not erase their history.
+
+## Editorial interface update — existing installations
+Switch to the updated branch and pull; restart the frontend and backend. Existing
+`backend/.env`, MongoDB Atlas account, JWT and Groq/Gemini keys continue to work.
+There is no database reset or mandatory additional key. MongoDB creates the
+StudyDay collection and indexes when the updated backend runs.
+ 
+- One sign-in form authenticates by registered email and password. The server
+  reads the account role; only operator-created admin accounts can enter admin.
+- Course resources prioritize editorially selected direct references. Choose
+  **Find recommended links** inside a lesson for an on-demand Groq browser search.
+  The service accepts only allowlisted education/video hosts, rejects redirects,
+  and checks a page title or YouTube metadata for topical relevance. If lookup
+  fails, the app does not invent a URL; use the lesson or admin-added resource.
+  Groq browser search may incur usage or be unavailable for the current key/model;
+  selected reference content may be in English and links may change over time.
+- Learning time is an estimate of foreground activity in courses, assessments,
+  tutor or revision; it starts recording with this update and does not include
+  external websites or off-app study. Activity time uses UTC day buckets. It is
+  not evidence of mastery. The existing scored assessments are separate.
+- Community ranking is optional, anonymous and based on the current UTC week’s
+  recorded app study time, not assessment scores. Students must opt in; no
+  historical study hours or fake members are seeded. Students can opt out.
+- Schedule lessons from a course's **Plan this lesson** date picker. Planned
+  dates and completed lessons are stored in the existing course progress records.
+  Old data remains intact.

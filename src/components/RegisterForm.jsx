@@ -1,4 +1,5 @@
 import { useState } from "react";
+import hero from "../assets/learning-hero.webp";
 import {
     GraduationCap,
     ArrowLeft,
@@ -68,7 +69,7 @@ export default function RegisterForm({ onBack, onLoginClick, onSuccess }) {
             );
 
             if (result.success) {
-                alert("Registration successful! Welcome to EduPath!");
+                
                 onSuccess();
             } else {
                 alert(result.error || "Registration failed. Please try again.");
@@ -89,8 +90,8 @@ export default function RegisterForm({ onBack, onLoginClick, onSuccess }) {
     };
 
     return (
-        <div className="min-h-screen auth-background flex items-center justify-center p-4">
-            <div className="w-full max-w-md bg-card border rounded-2xl p-8 shadow-sm animate-scale-in relative">
+        <div className="premium-auth register-layout"><div className="auth-form-side">
+            <div className="auth-form-inner relative">
                 {/* Back Button */}
                 <button
                     onClick={onBack}
@@ -214,7 +215,7 @@ export default function RegisterForm({ onBack, onLoginClick, onSuccess }) {
                         </button>
                     </p>
                 </div>
-            </div>
+            </div></div><aside className="auth-art-side"><img src={hero} alt="Student exploring ideas"/><div><h2>Make learning yours.</h2><p>One course, one lesson, one discovery at a time.</p></div></aside>
         </div>
     );
 }

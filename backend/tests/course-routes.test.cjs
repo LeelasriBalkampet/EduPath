@@ -19,10 +19,13 @@ mock('../models/CourseProgress.cjs',{find:f=>query(storedProgress.filter(p=>prog
  if(!p&&opts.upsert){p={studentId:f.studentId,courseId:f.courseId,completedLessonIds:[],lessonHistory:[],evidence:{}};storedProgress.push(p);}
  if(p&&update.$addToSet&&!p.completedLessonIds.map(String).includes(String(update.$addToSet.completedLessonIds)))p.completedLessonIds.push(update.$addToSet.completedLessonIds);
  if(p&&update.$push?.lessonHistory)p.lessonHistory.push(...update.$push.lessonHistory.$each);
- if(p&&update.$pull)p.completedLessonIds=p.completedLessonIds.filter(x=>String(x)!==String(update.$pull.completedLessonIds));return p;
+ if(p&&update.$pull)p.completedLessonIds=p.completedLessonIds.filter(x=>String(x)!==String(update.$pull.completedLessonIds));
+ if(p&&update.$set)for(const [k,v] of Object.entries(update.$set)){if(k.startsWith("schedule.")){p.schedule||={};p.schedule[k.slice(9)]=v;}}return p;
 }});
 mock('../models/QuizAttempt.cjs',{find:()=>query([])});
 mock('../models/ChatHistory.cjs',{findOne:()=>query(null)});
+const study=[];
+mock('../models/StudyDay.cjs',{find:f=>query(study.filter(d=>String(d.studentId)===String(f.studentId))),updateOne:async(f,u)=>{const d=study.find(d=>String(d.studentId)===String(f.studentId)&&d.day===f.day);if(d)throw Object.assign(Error('duplicate'),{code:11000});study.push({...u.$setOnInsert,seconds:u.$inc.seconds,lastPulseAt:u.$set.lastPulseAt});}});
 mock('../services/aiService.cjs',{generateContent:async prompt=>{const data=JSON.parse(prompt.slice(prompt.indexOf('{'),prompt.indexOf('}. Return')+1));return JSON.stringify(Array.from({length:data.batch},(_,i)=>({title:'Lesson '+(data.startAt+i)+' '+('Study '.repeat(16)).trim(),objective:'Explore this idea',explanation:'A concise worked example of this idea.'})));}});
 mock('../middleware/auth.cjs',{authenticate:(req,res,next)=>{const who=req.headers.authorization; if(!who)return res.sendStatus(401);req.user={_id:who==='admin'?admin:who==='other'?other:student,role:who==='admin'?'admin':'student'};next();},requireRole:(...roles)=>(req,res,next)=>roles.includes(req.user.role)?next():res.sendStatus(403)});
 const app=express();app.use(express.json());app.use('/courses',require('../routes/courses.cjs'));
@@ -36,7 +39,9 @@ test('Course HTTP: private access, enrolment, completion, admin-only resource ed
  assert.equal((await call('/'+courseId+'/enroll','POST','student',{})).data.course.enrolled,true);
  const completed=await call('/'+courseId+'/lessons/'+lessonId+'/completion','PUT','student',{completed:true});assert.equal(completed.data.course.progressPercent,33);assert.equal(completed.data.course.evidencePercent,null);
  const repeated=await call('/'+courseId+'/lessons/'+lessonId+'/completion','PUT','student',{completed:true});assert.equal(repeated.status,200);
- const activity=await call('/activity');assert.equal(activity.status,200);assert.equal(activity.data.events.filter(e=>e.type==='lesson').length,1);
+ const planned=await call('/'+courseId+'/lessons/'+lessonId+'/schedule','PUT','student',{date:'2027-01-10'});assert.equal(planned.data.course.schedule[String(lessonId)],'2027-01-10');
+ assert.equal((await call('/activity/pulse','POST','student',{})).status,200);assert.equal((await call('/activity/pulse','POST','student',{})).status,200);assert.equal((await call('/activity/pulse','POST','admin',{})).status,403);
+ const activity=await call('/activity');assert.equal(activity.data.totalSeconds,30);assert.equal(activity.status,200);assert.equal(activity.data.events.filter(e=>e.type==='lesson').length,1);
  assert.equal((await call('/activity','GET','other')).data.events.length,0);
  assert.equal((await call('/activity','GET','admin')).status,403);
  const generated=await call('/generate','POST','student',{topic:'Learning '+('a'.repeat(90)),category:'Other',language:'en',level:'beginner',count:5});

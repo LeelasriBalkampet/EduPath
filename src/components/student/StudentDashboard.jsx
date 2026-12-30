@@ -21,13 +21,29 @@ export default function StudentDashboard(){
  const [activeTab,setActiveTab]=useState("dashboard");
  const [courseMode,setCourseMode]=useState("explore");
  const [courseId,setCourseId]=useState(null),[lessonId,setLessonId]=useState(null),[quizTopic,setQuizTopic]=useState("");
- const [courses,setCourses]=useState([]),[events,setEvents]=useState([]),[coursesUnavailable,setCoursesUnavailable]=useState(false),[unavailable,setUnavailable]=useState(false);
+ const [courses,setCourses]=useState([]),[events,setEvents]=useState([]),[studyDays,setStudyDays]=useState([]),[coursesUnavailable,setCoursesUnavailable]=useState(false),[unavailable,setUnavailable]=useState(false);
  useEffect(()=>{
   if(activeTab!=="dashboard")return;
   let cancel=false;
   api.courses.list().then(d=>{if(!cancel){setCourses((d.courses||[]).filter(c=>c.enrolled));setCoursesUnavailable(false);}}).catch(()=>{if(!cancel)setCoursesUnavailable(true);});
-  api.courses.activity().then(d=>{if(!cancel){setEvents(d.events||[]);setUnavailable(false);}}).catch(()=>{if(!cancel)setUnavailable(true);});
+  api.courses.activity().then(d=>{if(!cancel){setEvents(d.events||[]);setStudyDays(d.studyDays||[]);setUnavailable(false);}}).catch(()=>{if(!cancel)setUnavailable(true);});
   return()=>{cancel=true};
+ },[activeTab]);
+
+ // Count only visible, recently active time in learning areas; background tabs
+ // and external sites are excluded. The server rate-limits concurrent pulses.
+ useEffect(()=>{
+  if(!["courses","chat","quizzes","revision"].includes(activeTab))return;
+  let last=Date.now(),visibleSince=Date.now();
+  const interact=()=>{last=Date.now();};
+  const visibility=()=>{visibleSince=Date.now();last=Date.now();};
+  const tick=()=>{const now=Date.now();if(document.visibilityState==="visible"&&document.hasFocus()&&now-last<180000&&now-visibleSince>=28000)api.courses.pulse().catch(()=>{});};
+  const events=["pointerdown","keydown","scroll","touchstart"];
+  events.forEach(e=>window.addEventListener(e,interact,{passive:true}));
+  document.addEventListener("visibilitychange",visibility);
+  window.addEventListener("focus",visibility);
+  const timer=setInterval(tick,30000);
+  return()=>{clearInterval(timer);events.forEach(e=>window.removeEventListener(e,interact));document.removeEventListener("visibilitychange",visibility);window.removeEventListener("focus",visibility);};
  },[activeTab]);
  function navigate(tab,value){
   if(tab==="courses"){setCourseMode(value||"explore");setCourseId(null);setLessonId(null);}
@@ -36,7 +52,7 @@ export default function StudentDashboard(){
  }
  function openCourse(id,lesson){setCourseMode("mine");setCourseId(id);setLessonId(lesson||null);setActiveTab("courses");}
  return <AcademicShell user={user} role="student" tabs={TABS} activeTab={activeTab} onTab={navigate} logout={logout} language={student.preferredLanguage} onLanguage={updateLanguage}>
- {activeTab==="dashboard"?<DashboardOverview student={student} user={user} courses={courses} events={events} unavailable={unavailable} coursesUnavailable={coursesUnavailable} onNavigate={navigate} onCourse={openCourse}/>
+ {activeTab==="dashboard"?<DashboardOverview student={student} user={user} courses={courses} events={events} studyDays={studyDays} unavailable={unavailable} coursesUnavailable={coursesUnavailable} onNavigate={navigate} onCourse={openCourse}/>
  :activeTab==="courses"?<CourseLibrary key={courseId||courseMode} language={student.preferredLanguage||"en"} initialMode={courseMode} initialCourseId={courseId} initialLessonId={lessonId} onRevision={()=>setActiveTab("revision")}/>
  :activeTab==="quizzes"?<QuizList initialTopic={quizTopic}/>
  :activeTab==="revision"?<div className="space-y-4"><button className="app-button secondary" onClick={()=>navigate("courses","mine")}>Back to courses</button><LearningPathView/></div>

@@ -4,6 +4,7 @@ const schema = new mongoose.Schema({
   courseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Course', required: true },
   completedLessonIds: [{ type: mongoose.Schema.Types.ObjectId }],
   lessonHistory: { type: [new mongoose.Schema({lessonId:mongoose.Schema.Types.ObjectId,at:Date},{_id:false})],default:[] },
+  schedule: { type: Map, of: String, default: {} },
   // Latest persisted assessment evidence per lesson; keys are ObjectId strings.
   evidence: { type: Map, of: new mongoose.Schema({
     score: Number, initialScore: Number, verificationScore: Number, writtenScore: Number,

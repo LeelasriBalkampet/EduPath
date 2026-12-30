@@ -6,7 +6,7 @@ test('Curriculum rejects repeats and ignores invented resources',async()=>{
  const a=Array.from({length:3},(_,i)=>({title:'Lesson '+i,objective:'Learn '+i,explanation:'A worked example',resources:[{url:'https://invented.invalid'}]}));
  assert.throws(()=>parseCurriculum(JSON.stringify([a[0],a[0],a[0]]),3));
  const lessons=await buildCourse({topic:'SQL',level:'beginner',language:'en',count:3},async()=>JSON.stringify(a),async()=>[]);
- assert.equal(lessons.length,3);assert.ok(lessons.every(l=>l.resources.every(r=>r.sourceType==='search'&&!r.url.includes('invented.invalid'))));
+ assert.equal(lessons.length,3);assert.ok(lessons.every(l=>l.resources.every(r=>['curated','search','checked'].includes(r.sourceType)&&!r.url.includes('invented.invalid'))));
 });
 test('Manual resource URLs are HTTPS only and marked admin-added',()=>{
  assert.throws(()=>manualResource({title:'bad',url:'javascript:alert(1)',type:'article'}));

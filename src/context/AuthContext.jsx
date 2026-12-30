@@ -49,9 +49,9 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const login = useCallback(async (email, password, role) => {
+  const login = useCallback(async (email, password) => {
     try {
-      const response = await api.auth.login({ email, password, role });
+      const response = await api.auth.login({ email, password });
 
       // Save token and user
       api.setToken(response.token);

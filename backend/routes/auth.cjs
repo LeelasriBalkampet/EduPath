@@ -67,10 +67,10 @@ router.post('/register', validationRules.register, validate, async (req, res) =>
 // @access  Public
 router.post('/login', validationRules.login, validate, async (req, res) => {
     try {
-        const { email, password, role } = req.body;
+        const { email, password } = req.body;
 
-        // Find user by email and role
-        const user = await User.findOne({ email, role });
+        // Role is determined exclusively by the account stored in MongoDB.
+        const user = await User.findOne({ email });
 
         if (!user) {
             return res.status(401).json({ error: 'Invalid credentials' });

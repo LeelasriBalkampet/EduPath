@@ -1,4 +1,5 @@
 const { resourcesFor, search, safeHttps } = require('./resources.cjs');
+const {curatedResources}=require('./discovery.cjs');
 const levels = ['beginner','intermediate','advanced'];
 const languages = ['en','hi','te'];
 const categories = ['Computing','Mathematics','Science','Business','Languages','Other'];
@@ -39,9 +40,11 @@ async function buildCourse({ topic, level, language, count }, generateContent, r
     curriculum.push(...parsed);
   }
   let base = [];
-  try { base = await readResources(topic); } catch { /* Search links still work when catalogue checks fail. */ }
-  const direct = base.find(r => r.sourceType==='checked');
-  return curriculum.map(l => ({...l, resources:[direct || search(topic,'article',l.title), search(topic,'video',l.title), search(topic,'practice',l.title)]}));
+  try { base = await readResources(topic); } catch {}
+  return curriculum.map(l => {
+    const direct=[...curatedResources(topic,l.title),...base.filter(r=>r.sourceType==='checked')].filter((r,i,ary)=>ary.findIndex(x=>x.url===r.url)===i).slice(0,3);
+    return {...l,resources:direct.length?direct:[search(topic,'video',l.title)]};
+  });
 }
 function manualResource(body) {
   if (!body || !bounded(body.title,200) || typeof body.url!=='string' || body.url.length>2048 || !safeHttps(body.url) || !['article','video','practice','pdf'].includes(body.type) || (body.description && !bounded(body.description,500))) throw Object.assign(Error('Provide a title, valid HTTPS link and resource type.'),{status:400});
@@ -51,9 +54,10 @@ function courseSummary(course, progress) {
   const c = typeof course.toObject==='function'?course.toObject():course;
   const ids = new Set((progress?.completedLessonIds||[]).map(String));
   const evidence = progress?.evidence instanceof Map ? Object.fromEntries(progress.evidence) : progress?.evidence || {};
+  const schedule = progress?.schedule instanceof Map ? Object.fromEntries(progress.schedule) : progress?.schedule || {};
   const results = c.lessons.map(l=>evidence[String(l._id)]).filter(Boolean);
   const completed = c.lessons.filter(l=>ids.has(String(l._id))).length;
-  return { ...c, enrolled:!!progress, completedLessonIds:[...ids], evidence, completed,
+  return { ...c, enrolled:!!progress, completedLessonIds:[...ids], evidence, schedule, completed,
     progressPercent: Math.round(100*completed/c.lessons.length),
     assessedLessons:results.length,
     evidencePercent: results.length ? Math.round(results.reduce((sum,r)=>sum+r.score,0)/results.length) : null

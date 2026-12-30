@@ -4,7 +4,7 @@ const resourceSchema = new mongoose.Schema({
     title: { type: String, required: true },
     url: { type: String, required: true },
     type: { type: String, enum: ['article', 'video', 'practice'], default: 'article' },
-    sourceType: { type: String, enum: ['checked', 'search', 'manual'] },
+    sourceType: { type: String, enum: ['checked', 'search', 'manual', 'curated'] },
     description: String,
     completed: { type: Boolean, default: false }
 }, { _id: false });
@@ -51,7 +51,7 @@ const learningPlanSchema = new mongoose.Schema({
         url: { type: String },
         type: { type: String, default: 'article' },
         description: { type: String },
-        sourceType: { type: String, enum: ['checked', 'search', 'manual'] }
+        sourceType: { type: String, enum: ['checked', 'search', 'manual', 'curated'] }
     }],
     generatedAt: {
         type: Date,

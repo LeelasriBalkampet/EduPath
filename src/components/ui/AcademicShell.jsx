@@ -4,11 +4,11 @@ export default function AcademicShell({ user, role, tabs, activeTab, onTab, logo
   const current = tabs.find(t => t.id === activeTab) || tabs[0];
   if(role==="student")return <div className="studio-shell">
     <header className="studio-topbar">
-      <button className="studio-brand" onClick={()=>onTab("dashboard")} aria-label="EduPath dashboard"><span className="studio-brand-mark"><GraduationCap size={23}/></span><strong>EduPath</strong></button>
+      <button className="studio-brand" onClick={()=>onTab("dashboard")} aria-label="EduPath dashboard"><span className="premium-wordmark"><span>e<span>.</span></span> EduPath</span></button>
       <nav className="studio-nav" aria-label="Student navigation">{tabs.map(({id,label,icon:Icon})=><button key={id} aria-current={activeTab===id?"page":undefined} onClick={()=>onTab(id)} className={activeTab===id?"selected":""}><Icon size={18}/><span>{label}</span></button>)}</nav>
       <div className="studio-top-actions">{onLanguage&&<label className="studio-language"><Globe size={17}/><span className="sr-only">Tutor language</span><select aria-label="Tutor language" value={language||"en"} onChange={e=>onLanguage(e.target.value)}><option value="en">English</option><option value="hi">हिंदी</option><option value="te">తెలుగు</option></select></label>}<div className="studio-account"><span className="studio-avatar">{(user?.name||"U").slice(0,1).toUpperCase()}</span><strong>{user?.name||"Student"}</strong><button title="Log out" aria-label="Log out" onClick={logout}><LogOut size={18}/></button></div></div>
     </header>
-    <main className="studio-content">{children}</main>
+    <main className="studio-content"><div className="page-enter" key={activeTab}>{children}</div></main>
   </div>;
   return (
     <div className="academic-shell">

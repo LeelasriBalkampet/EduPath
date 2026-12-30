@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
-import RoleSelector from "@/components/RoleSelector";
 import LoginForm from "@/components/LoginForm";
 import RegisterForm from "@/components/RegisterForm";
 import StudentDashboard from "@/components/student/StudentDashboard";
@@ -11,7 +10,6 @@ import LandingPage from "@/components/LandingPage";
 function AppContent() {
   const { isAuthenticated, user } = useAuth();
   const [view, setView] = useState("landing"); // landing, role-selector, login, register
-  const [selectedRole, setSelectedRole] = useState(null);
 
   if (isAuthenticated && user) {
     if (user.role === "admin") {
@@ -22,31 +20,21 @@ function AppContent() {
 
   // Navigation Logic
   const handleGetStarted = () => {
-    setSelectedRole("student");
     setView("register");
   };
 
   const handleLogin = () => {
-    setView("role-selector");
+    setView("login");
   };
 
   const handleBackToLanding = () => {
     setView("landing");
-    setSelectedRole(null);
-  };
-
-  const handleRoleSelect = (role) => {
-    setSelectedRole(role);
-    setView("login");
   };
 
   // Render according to view state
   switch (view) {
     case "landing":
       return <LandingPage onGetStarted={handleGetStarted} onLogin={handleLogin} />;
-
-    case "role-selector":
-      return <RoleSelector onSelectRole={handleRoleSelect} onBack={handleBackToLanding} />;
 
     case "register":
       return (
@@ -60,12 +48,9 @@ function AppContent() {
     case "login":
       return (
         <LoginForm
-          role={selectedRole}
-          onBack={() => setView("role-selector")}
+          onBack={handleBackToLanding}
           onSuccess={() => { }}
-          onRegister={
-            selectedRole === "student" ? () => setView("register") : undefined
-          }
+          onRegister={() => setView("register")}
         />
       );
 
