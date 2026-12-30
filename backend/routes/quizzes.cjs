@@ -1,273 +1,226 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const Quiz = require('../models/Quiz.cjs');
 const QuizAttempt = require('../models/QuizAttempt.cjs');
+const AssessmentSession = require('../models/AssessmentSession.cjs');
 const User = require('../models/User.cjs');
-const { authenticate, requireRole, optionalAuth } = require('../middleware/auth.cjs');
+const { authenticate, requireRole } = require('../middleware/auth.cjs');
 const { validationRules, validate } = require('../middleware/validation.cjs');
+const { generateQuizQuestions, getLearningPlan } = require('../services/aiService.cjs');
+const { DIFFICULTIES, randomizeQuestions, publicQuestions, grade, assessmentResult } = require('../services/assessment.cjs');
 
 const router = express.Router();
+const student = [authenticate, requireRole('student')];
+const admin = [authenticate, requireRole('admin')];
+const getStrength = score => score < 50 ? 'weak' : score < 70 ? 'average' : 'strong';
+const validId = id => mongoose.isValidObjectId(id);
+const pendingAI = new Set();
+const lastAI = new Map();
+async function aiGuard(userId, fn) {
+    const key = String(userId);
+    const now = Date.now();
+    for (const [id, time] of lastAI) if (now - time > 60000) lastAI.delete(id);
+    if (pendingAI.has(key) || now - (lastAI.get(key) || 0) < 3000) {
+        const error = new Error('Please wait a few seconds before requesting another AI assessment.'); error.status = 429; throw error;
+    }
+    pendingAI.add(key); lastAI.set(key, now);
+    try { return await fn(); } finally { pendingAI.delete(key); }
+}
+function studentQuiz(quiz) {
+    return { _id: quiz._id, title: quiz.title, topic: quiz.topic, difficulty: quiz.difficulty,
+        source: quiz.source || 'admin', questions: publicQuestions(quiz.questions) };
+}
+function sessionView(s) {
+    return { id: s._id, quizId: s.quizId, title: s.title, topic: s.topic, stage: s.stage,
+        questions: publicQuestions(s.stage === 'initial' ? s.initialQuestions : s.followupQuestions) };
+}
+async function startSession(quiz, userId) {
+    return AssessmentSession.create({ studentId: userId, quizId: quiz._id, title: quiz.title, topic: quiz.topic,
+        difficulty: quiz.difficulty, initialQuestions: randomizeQuestions(quiz.questions),
+        expiresAt: new Date(Date.now() + 24 * 3600000) });
+}
+async function ownedSession(req, res) {
+    if (!validId(req.params.id)) { res.status(400).json({ error: 'Invalid assessment ID' }); return null; }
+    const s = await AssessmentSession.findOne({ _id: req.params.id, studentId: req.user._id, expiresAt: { $gt: new Date() } });
+    if (!s) res.status(404).json({ error: 'Assessment not found or expired. Start a new quiz.' });
+    return s;
+}
+function reportError(res, err, message) {
+    console.error(message, err.message);
+    res.status(err.status || 500).json({ error: err.status ? err.message : message });
+}
 
-// Helper function to calculate strength
-const getStrength = (score) => {
-    if (score < 50) return 'weak';
-    if (score < 70) return 'average';
-    return 'strong';
-};
-
-// @route   GET /api/quizzes
-// @desc    Get all quizzes (with optional filters)
-// @access  Public
-router.get('/', optionalAuth, async (req, res) => {
+// No pre-submission answer keys or explanations are returned to students.
+router.get('/', authenticate, async (req, res) => {
     try {
-        const { topic, difficulty } = req.query;
         const filter = {};
-
-        if (topic) filter.topic = topic;
-        if (difficulty) filter.difficulty = difficulty;
-
-        const quizzes = await Quiz.find(filter)
-            .populate('createdBy', 'name email')
-            .sort({ createdAt: -1 });
-
-        res.json({
-            count: quizzes.length,
-            quizzes
-        });
-    } catch (error) {
-        console.error('Get quizzes error:', error);
-        res.status(500).json({ error: 'Failed to fetch quizzes' });
-    }
+        if (typeof req.query.topic === 'string') filter.topic = req.query.topic;
+        if (DIFFICULTIES.includes(req.query.difficulty)) filter.difficulty = req.query.difficulty;
+        if (req.user.role !== 'admin') { filter.source = { $ne: 'ai' }; filter.retired = { $ne: true }; }
+        const quizzes = await Quiz.find(filter).populate('createdBy', 'name').sort({ createdAt: -1 });
+        res.json({ count: quizzes.length, quizzes: req.user.role === 'admin' ? quizzes : quizzes.map(studentQuiz) });
+    } catch (err) { reportError(res, err, 'Failed to fetch quizzes'); }
 });
 
-// @route   GET /api/quizzes/:id
-// @desc    Get quiz by ID
-// @access  Public
-router.get('/:id', validationRules.objectId, validate, async (req, res) => {
+router.post('/generate', ...student, async (req, res) => {
+    const topic = typeof req.body.topic === 'string' ? req.body.topic.trim() : '';
+    const difficulty = req.body.difficulty || 'medium';
+    const count = req.body.count ?? 5;
+    if (!topic || topic.length > 100 || !DIFFICULTIES.includes(difficulty) || ![5, 8, 10].includes(count)) {
+        return res.status(400).json({ error: 'Choose a valid topic, difficulty and question count.' });
+    }
     try {
-        const quiz = await Quiz.findById(req.params.id)
-            .populate('createdBy', 'name email');
-
-        if (!quiz) {
-            return res.status(404).json({ error: 'Quiz not found' });
-        }
-
-        res.json({ quiz });
-    } catch (error) {
-        console.error('Get quiz error:', error);
-        res.status(500).json({ error: 'Failed to fetch quiz' });
-    }
+        const questions = await aiGuard(req.user._id, async () => {
+            try { return await generateQuizQuestions(topic, difficulty, count); }
+            catch { const e = new Error('AI quiz generation is unavailable. Retry or use an existing quiz.'); e.status = 503; throw e; }
+        });
+        const quiz = await Quiz.create({ title: topic + ' — AI assessment', topic, difficulty, questions, source: 'ai', createdBy: req.user._id });
+        const session = await startSession(quiz, req.user._id);
+        res.status(201).json({ session: sessionView(session) });
+    } catch (err) { reportError(res, err, 'Failed to generate quiz'); }
 });
 
-// @route   POST /api/quizzes
-// @desc    Create new quiz
-// @access  Private (Admin only)
-router.post('/', authenticate, requireRole('admin'), validationRules.createQuiz, validate, async (req, res) => {
+// Admin may generate/edit a shared question bank from a reviewable AI draft.
+router.post('/draft', ...admin, async (req, res) => {
+    const topic = typeof req.body.topic === 'string' ? req.body.topic.trim() : '';
+    const difficulty = req.body.difficulty || 'medium';
+    if (!topic || topic.length > 100 || !DIFFICULTIES.includes(difficulty)) return res.status(400).json({ error: 'Choose a valid topic and difficulty.' });
     try {
-        const { title, topic, difficulty, questions } = req.body;
-
-        const quiz = new Quiz({
-            title,
-            topic,
-            difficulty: difficulty || 'medium',
-            questions,
-            createdBy: req.user._id
-        });
-
-        await quiz.save();
-
-        res.status(201).json({
-            message: 'Quiz created successfully',
-            quiz
-        });
-    } catch (error) {
-        console.error('Create quiz error:', error);
-        res.status(500).json({ error: 'Failed to create quiz' });
-    }
+        const questions = await aiGuard(req.user._id, () => generateQuizQuestions(topic, difficulty, 5));
+        res.json({ questions });
+    } catch (err) { reportError(res, err, 'AI draft unavailable. Try again or add questions manually.'); }
 });
 
-// @route   PUT /api/quizzes/:id
-// @desc    Update quiz
-// @access  Private (Admin only)
-router.put('/:id', authenticate, requireRole('admin'), validationRules.objectId, validate, async (req, res) => {
-    try {
-        const { title, topic, difficulty, questions } = req.body;
-
-        const quiz = await Quiz.findById(req.params.id);
-
-        if (!quiz) {
-            return res.status(404).json({ error: 'Quiz not found' });
-        }
-
-        // Update fields
-        if (title) quiz.title = title;
-        if (topic) quiz.topic = topic;
-        if (difficulty) quiz.difficulty = difficulty;
-        if (questions) quiz.questions = questions;
-
-        await quiz.save();
-
-        res.json({
-            message: 'Quiz updated successfully',
-            quiz
-        });
-    } catch (error) {
-        console.error('Update quiz error:', error);
-        res.status(500).json({ error: 'Failed to update quiz' });
-    }
-});
-
-// @route   DELETE /api/quizzes/:id
-// @desc    Delete quiz
-// @access  Private (Admin only)
-router.delete('/:id', authenticate, requireRole('admin'), validationRules.objectId, validate, async (req, res) => {
-    try {
-        const quiz = await Quiz.findByIdAndDelete(req.params.id);
-
-        if (!quiz) {
-            return res.status(404).json({ error: 'Quiz not found' });
-        }
-
-        // Also delete all attempts for this quiz
-        await QuizAttempt.deleteMany({ quizId: req.params.id });
-
-        res.json({ message: 'Quiz deleted successfully' });
-    } catch (error) {
-        console.error('Delete quiz error:', error);
-        res.status(500).json({ error: 'Failed to delete quiz' });
-    }
-});
-
-// @route   POST /api/quizzes/:id/attempt
-// @desc    Submit quiz attempt
-// @access  Private (Student only)
-router.post('/:id/attempt', authenticate, requireRole('student'), validationRules.submitQuizAttempt, validate, async (req, res) => {
-    try {
-        const { answers } = req.body;
-
-        const quiz = await Quiz.findById(req.params.id);
-
-        if (!quiz) {
-            return res.status(404).json({ error: 'Quiz not found' });
-        }
-
-        // Calculate score
-        let correctCount = 0;
-        const processedAnswers = answers.map(answer => {
-            const question = quiz.questions.id(answer.questionId);
-            const isCorrect = question && question.correctAnswer === answer.selectedAnswer;
-            if (isCorrect) correctCount++;
-
-            return {
-                questionId: answer.questionId,
-                selectedAnswer: answer.selectedAnswer,
-                isCorrect
-            };
-        });
-
-        const score = Math.round((correctCount / quiz.questions.length) * 100);
-
-        // Create quiz attempt
-        const attempt = new QuizAttempt({
-            studentId: req.user._id,
-            quizId: quiz._id,
-            topic: quiz.topic,
-            score,
-            totalQuestions: quiz.questions.length,
-            answers: processedAnswers
-        });
-
-        await attempt.save();
-
-        // Update student's topic scores
-        const student = await User.findById(req.user._id);
-        const topicScore = student.topicScores.find(t => t.topic === quiz.topic);
-
-        if (topicScore) {
-            const newTotal = topicScore.totalAttempts + 1;
-            const newAvg = (topicScore.averageScore * topicScore.totalAttempts + score) / newTotal;
-
-            topicScore.totalAttempts = newTotal;
-            topicScore.averageScore = Math.round(newAvg);
-            topicScore.strength = getStrength(newAvg);
-            topicScore.lastAttempt = new Date();
-        } else {
-            student.topicScores.push({
-                topic: quiz.topic,
-                totalAttempts: 1,
-                averageScore: score,
-                strength: getStrength(score),
-                lastAttempt: new Date()
-            });
-        }
-
-        // Generate customized learning plan if score is weak (< 70%)
-        if (score < 70) {
-            try {
-                console.log(`Generating learning plan for weak topic: ${quiz.topic}`);
-                const { getLearningPlan } = require('../services/aiService.cjs');
-                const newResources = await getLearningPlan([quiz.topic]);
-
-                if (newResources && Array.isArray(newResources)) {
-                    let addedCount = 0;
-                    for (const resource of newResources) {
-                        // Check if resource already exists (by URL)
-                        const exists = student.suggestedResources.some(r => r.url === resource.url);
-                        if (!exists) {
-                            student.suggestedResources.push({
-                                topic: quiz.topic,
-                                ...resource
-                            });
-                            addedCount++;
-                        }
-                    }
-                    console.log(`Added ${addedCount} new resources for ${quiz.topic}`);
-                }
-            } catch (aiError) {
-                console.error('Learning Plan Generation Failed:', aiError);
-                // Continue without failing the request
-            }
-        }
-
-        await student.save();
-
-        res.status(201).json({
-            message: 'Quiz attempt submitted successfully',
-            attempt: {
-                id: attempt._id,
-                score,
-                correctAnswers: correctCount,
-                totalQuestions: quiz.questions.length,
-                completedAt: attempt.completedAt
-            }
-        });
-    } catch (error) {
-        console.error('Submit quiz attempt error:', error);
-        res.status(500).json({ error: 'Failed to submit quiz attempt' });
-    }
-});
-
-// @route   GET /api/quizzes/attempts/:studentId
-// @desc    Get quiz attempts for a student
-// @access  Private (Student themselves or Admin)
 router.get('/attempts/:studentId', authenticate, async (req, res) => {
     try {
-        // Check if user is viewing their own attempts or is admin
-        if (req.user._id.toString() !== req.params.studentId && req.user.role !== 'admin') {
-            return res.status(403).json({ error: 'Access denied' });
-        }
-
-        const attempts = await QuizAttempt.find({ studentId: req.params.studentId })
-            .populate('quizId', 'title topic difficulty')
-            .sort({ completedAt: -1 });
-
-        res.json({
-            count: attempts.length,
-            attempts
-        });
-    } catch (error) {
-        console.error('Get quiz attempts error:', error);
-        res.status(500).json({ error: 'Failed to fetch quiz attempts' });
-    }
+        if (!validId(req.params.studentId)) return res.status(400).json({ error: 'Invalid student ID' });
+        if (String(req.user._id) !== req.params.studentId && req.user.role !== 'admin') return res.status(403).json({ error: 'Access denied' });
+        const attempts = await QuizAttempt.find({ studentId: req.params.studentId }).populate('quizId', 'title topic difficulty source').sort({ completedAt: -1 });
+        res.json({ count: attempts.length, attempts });
+    } catch (err) { reportError(res, err, 'Failed to fetch quiz attempts'); }
 });
 
+router.get('/:id', authenticate, validationRules.objectId, validate, async (req, res) => {
+    try {
+        const quiz = await Quiz.findById(req.params.id);
+        if (!quiz || (req.user.role !== 'admin' && (quiz.retired || (quiz.source === 'ai' && String(quiz.createdBy) !== String(req.user._id))))) return res.status(404).json({ error: 'Quiz not found' });
+        res.json({ quiz: req.user.role === 'admin' ? quiz : studentQuiz(quiz) });
+    } catch (err) { reportError(res, err, 'Failed to fetch quiz'); }
+});
+
+router.post('/', ...admin, validationRules.createQuiz, validate, async (req, res) => {
+    try {
+        const { title, topic, difficulty, questions } = req.body;
+        const quiz = await Quiz.create({ title, topic, difficulty, questions, createdBy: req.user._id, source: 'admin' });
+        res.status(201).json({ message: 'Quiz created', quiz });
+    } catch (err) { reportError(res, err, 'Failed to create quiz'); }
+});
+router.put('/:id', ...admin, validationRules.objectId, validate, async (req, res) => {
+    try {
+        const quiz = await Quiz.findById(req.params.id);
+        if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
+        if (quiz.source === 'ai') return res.status(409).json({ error: 'Generated assessments are historical records. Retire instead of editing.' });
+        for (const field of ['title','topic','difficulty','questions']) if (req.body[field] !== undefined) quiz[field] = req.body[field];
+        await quiz.save();
+        res.json({ message: 'Quiz updated', quiz });
+    } catch (err) { reportError(res, err, 'Failed to update quiz'); }
+});
+router.delete('/:id', ...admin, validationRules.objectId, validate, async (req, res) => {
+    try {
+        // Retire rather than destroy attempts/learning plans that reference this quiz.
+        const quiz = await Quiz.findByIdAndUpdate(req.params.id, { retired: true }, { new: true });
+        if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
+        res.json({ message: 'Quiz retired; historical results preserved' });
+    } catch (err) { reportError(res, err, 'Failed to retire quiz'); }
+});
+router.post('/:id/start', ...student, validationRules.objectId, validate, async (req, res) => {
+    try {
+        const quiz = await Quiz.findById(req.params.id);
+        if (!quiz || quiz.retired || quiz.source === 'ai') return res.status(404).json({ error: 'Quiz not available' });
+        const session = await startSession(quiz, req.user._id);
+        res.status(201).json({ session: sessionView(session) });
+    } catch (err) { reportError(res, err, 'Failed to start quiz'); }
+});
+
+// Stage one: grade server-side, generate follow-up without releasing answers.
+router.post('/session/:id/initial', ...student, async (req, res) => {
+    try {
+        const s = await ownedSession(req, res);
+        if (!s) return;
+        if (s.stage === 'verification') return res.json({ session: sessionView(s) });
+        if (s.stage !== 'initial') return res.status(409).json({ error: 'Assessment already completed' });
+        let initial;
+        try { initial = grade(s.initialQuestions, req.body.answers); } catch (err) { return res.status(400).json({ error: err.message }); }
+        const prior = initial.review.slice(0, 10).map(q => ({ question: q.text, correct: q.isCorrect }));
+        const questions = await aiGuard(req.user._id, async () => {
+            try {
+                const generated = await generateQuizQuestions(s.topic, s.difficulty, 3, prior);
+                const old = new Set(s.initialQuestions.map(q => q.text.trim().toLowerCase()));
+                if (generated.some(q => old.has(q.text.trim().toLowerCase()))) throw new Error('Repeated question');
+                return generated;
+            } catch { const e = new Error('AI follow-up unavailable. Retry; no mastery score has been recorded.'); e.status = 503; throw e; }
+        });
+        const updated = await AssessmentSession.findOneAndUpdate({ _id: s._id, stage: 'initial' }, {
+            $set: { stage: 'verification', initialAnswers: req.body.answers, followupQuestions: randomizeQuestions(questions).map(q => ({ ...q, _id: new mongoose.Types.ObjectId() })) }
+        }, { new: true });
+        if (!updated) return res.status(409).json({ error: 'Assessment changed. Retry submission.' });
+        res.json({ session: sessionView(updated) });
+    } catch (err) { reportError(res, err, 'Failed to generate follow-up'); }
+});
+
+// Unverified practice is available when AI is offline, but is not counted as mastery.
+router.post('/session/:id/practice', ...student, async (req, res) => {
+    try {
+        const s = await ownedSession(req, res); if (!s) return;
+        if (s.stage !== 'initial') return res.status(409).json({ error: 'Follow-up already started' });
+        let initial; try { initial = grade(s.initialQuestions, req.body.answers); } catch (err) { return res.status(400).json({ error: err.message }); }
+        const removed = await AssessmentSession.findOneAndDelete({ _id: s._id, stage: 'initial' });
+        if (!removed) return res.status(409).json({ error: 'Assessment changed' });
+        res.json({ result: { ...initial, initialScore: initial.score, practiceOnly: true, initialReview: initial.review } });
+    } catch (err) { reportError(res, err, 'Failed to complete practice'); }
+});
+
+async function syncTopic(studentId, topic) {
+    // Rebuild the topic from persisted attempts; no double increment on resubmission.
+    const attempts = await QuizAttempt.find({ studentId, topic }).select('score completedAt').sort({ completedAt: -1 }).lean();
+    const averageScore = Math.round(attempts.reduce((sum, a) => sum + a.score, 0) / attempts.length);
+    const topicScore = { topic, averageScore, totalAttempts: attempts.length, strength: getStrength(averageScore), lastAttempt: attempts[0].completedAt };
+    const student = await User.findById(studentId);
+    if (!student) throw new Error('Student profile not found');
+    const old = student.topicScores.find(t => t.topic === topic);
+    if (old) Object.assign(old, topicScore); else student.topicScores.push(topicScore);
+    if (attempts[0].score < 70) {
+        const resources = await getLearningPlan([topic]);
+        for (const resource of resources) {
+            if (!student.suggestedResources.some(r => r.topic === topic && r.url === resource.url)) student.suggestedResources.push(resource);
+        }
+    }
+    await student.save();
+}
+router.post('/session/:id/finish', ...student, async (req, res) => {
+    try {
+        let s = await ownedSession(req, res); if (!s) return;
+        if (s.stage === 'initial') return res.status(409).json({ error: 'Complete the first stage before verification.' });
+        let verification;
+        if (s.stage === 'verification') {
+            try { verification = grade(s.followupQuestions, req.body.answers); } catch (err) { return res.status(400).json({ error: err.message }); }
+            // Lock the submitted answers before saving the attempt. Repeated calls use the original locked answers.
+            const updated = await AssessmentSession.findOneAndUpdate({ _id: s._id, stage: 'verification' }, {
+                $set: { stage: 'completed', verificationAnswers: req.body.answers }
+            }, { new: true });
+            s = updated || await AssessmentSession.findById(s._id);
+        }
+        const initial = grade(s.initialQuestions, s.initialAnswers);
+        verification = grade(s.followupQuestions, s.verificationAnswers);
+        const result = assessmentResult(initial, verification);
+        const toAnswers = list => list.map(({ questionId, selectedAnswer, isCorrect }) => ({ questionId, selectedAnswer, isCorrect }));
+        const saved = await QuizAttempt.findOneAndUpdate({ assessmentSessionId: s._id }, { $setOnInsert: {
+            assessmentSessionId: s._id, studentId: req.user._id, quizId: s.quizId, topic: s.topic,
+            ...result, verificationStatus: 'verified', answers: toAnswers(initial.review), verificationAnswers: toAnswers(verification.review), initialReview: initial.review, verificationReview: verification.review, completedAt: new Date()
+        } }, { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true });
+        await syncTopic(req.user._id, s.topic);
+        res.json({ result: { ...result, attemptId: saved._id, quizId: s.quizId, initialReview: initial.review, verificationReview: verification.review } });
+    } catch (err) { reportError(res, err, 'Could not save assessment. Retry to recover your result.'); }
+});
+router.post('/:id/attempt', ...student, (req, res) => res.status(409).json({ error: 'Use the two-stage assessment flow. Update your EduPath frontend.' }));
 module.exports = router;

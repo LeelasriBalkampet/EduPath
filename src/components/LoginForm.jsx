@@ -51,7 +51,7 @@ export default function LoginForm({ role, onBack, onSuccess, onRegister }) {
         } else {
           setErrorMessage(
             isAdmin
-              ? "Invalid credentials. Try: admin@edupath.com / admin123"
+              ? "Invalid credentials. Please check your administrator credentials"
               : "Invalid credentials. Try: rahul@student.com / student123"
           );
         }
@@ -66,8 +66,8 @@ export default function LoginForm({ role, onBack, onSuccess, onRegister }) {
   };
 
   return (
-    <div className="min-h-screen gradient-hero flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-card/95 border rounded-2xl p-6 animate-scale-in relative shadow-xl">
+    <div className="min-h-screen auth-background flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-card border rounded-2xl p-8 shadow-sm animate-scale-in relative shadow-xl">
         {/* Back */}
         <button
           onClick={onBack}
@@ -91,7 +91,7 @@ export default function LoginForm({ role, onBack, onSuccess, onRegister }) {
           <p className="text-sm text-muted-foreground mt-1">
             {isAdmin
               ? "Access the admin dashboard"
-              : "Start your personalized learning journey"}
+              : "Sign in to your student workspace"}
           </p>
         </div>
 

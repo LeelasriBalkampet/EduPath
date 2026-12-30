@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import {
   Plus,
+  Sparkles,
   Pencil,
   Trash2,
   Search,
@@ -41,6 +42,7 @@ export default function QuestionManager() {
   const [quizzes, setQuizzes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [drafting, setDrafting] = useState(false);
   const [error, setError] = useState(null);
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -92,6 +94,7 @@ export default function QuestionManager() {
         options: q.options || ["", "", "", ""],
         correctAnswer: q.correctAnswer ?? 0,
         difficulty: q.difficulty || "medium",
+        explanation: q.explanation || "",
       })),
     });
     setIsDialogOpen(true);
@@ -102,7 +105,7 @@ export default function QuestionManager() {
   ================================ */
   const updateQuestion = (qIdx, field, value) => {
     const qs = [...formData.questions];
-    qs[qIdx] = { ...qs[qIdx], [field]: value };
+    qs[qIdx] = { ...qs[qIdx], [field]: value, ...(field !== "explanation" ? { explanation: "" } : {}) };
     setFormData({ ...formData, questions: qs });
   };
 
@@ -114,6 +117,16 @@ export default function QuestionManager() {
     setFormData({ ...formData, questions: qs });
   };
 
+  async function loadDraft() {
+    if (!formData.topic) { alert("Select a topic first."); return; }
+    if (formData.questions.some(q => q.text.trim()) && !window.confirm("Replace the current questions with a new AI draft?")) return;
+    setDrafting(true);
+    try {
+      const { questions } = await api.quizzes.draft(formData.topic, formData.difficulty);
+      setFormData(prev => ({ ...prev, questions }));
+    } catch (err) { alert(err.message); }
+    finally { setDrafting(false); }
+  }
   const addQuestion = () => {
     setFormData({
       ...formData,
@@ -163,6 +176,7 @@ export default function QuestionManager() {
           options: q.options.map((o) => o.trim()),
           correctAnswer: q.correctAnswer,
           difficulty: q.difficulty,
+          explanation: q.explanation || "",
         })),
       };
 
@@ -185,10 +199,10 @@ export default function QuestionManager() {
      DELETE QUIZ
   ================================ */
   const handleDelete = async (quizId) => {
-    if (!window.confirm("Delete this quiz? This cannot be undone.")) return;
+    if (!window.confirm("Retire this quiz? Its existing results and learning plans will be preserved.")) return;
     try {
       await api.quizzes.delete(quizId);
-      setQuizzes((prev) => prev.filter((q) => q._id !== quizId));
+      setQuizzes((prev) => prev.map(q => q._id === quizId ? { ...q, retired: true } : q));
       if (expandedQuiz === quizId) setExpandedQuiz(null);
     } catch (err) {
       alert("Failed to delete quiz: " + (err.message || "Unknown error"));
@@ -222,7 +236,7 @@ export default function QuestionManager() {
         <div>
           <h2 className="text-2xl font-bold">Quiz Management</h2>
           <p className="text-muted-foreground">
-            Create and manage quizzes with questions
+            Review AI-generated assessments and create or edit shared quizzes.
           </p>
         </div>
         <button
@@ -298,7 +312,7 @@ export default function QuestionManager() {
                       <ChevronRight className="w-4 h-4 text-muted-foreground" />
                     )}
                     <div>
-                      <p className="font-semibold">{quiz.title}</p>
+                      <p className="font-semibold">{quiz.title} {quiz.source === "ai" && <span className="text-xs text-primary">· AI-generated</span>} {quiz.retired && <span className="text-xs text-muted-foreground">· Retired</span>}</p>
                       <div className="flex items-center gap-2 mt-1">
                         <span className="text-xs text-muted-foreground">
                           {quiz.topic}
@@ -316,6 +330,7 @@ export default function QuestionManager() {
                   </button>
                   <div className="flex items-center gap-2 ml-4">
                     <button
+                      disabled={quiz.source === "ai" || quiz.retired}
                       onClick={() => openEdit(quiz)}
                       className="p-2 rounded hover:bg-muted transition"
                       title="Edit quiz"
@@ -323,9 +338,10 @@ export default function QuestionManager() {
                       <Pencil className="w-4 h-4 text-muted-foreground" />
                     </button>
                     <button
+                      disabled={quiz.retired}
                       onClick={() => handleDelete(quiz._id)}
                       className="p-2 rounded hover:bg-destructive/10 transition"
-                      title="Delete quiz"
+                      title="Retire quiz"
                     >
                       <Trash2 className="w-4 h-4 text-destructive" />
                     </button>
@@ -425,6 +441,12 @@ export default function QuestionManager() {
                 </div>
               </div>
 
+              <div className="rounded-lg border p-3 space-y-2">
+                <p className="text-sm text-muted-foreground">Generate a draft, then review all questions and answer keys before publishing.</p>
+                <button type="button" disabled={drafting || saving} onClick={loadDraft} className="flex gap-2 items-center text-sm px-3 py-2 border rounded-lg disabled:opacity-50">
+                  {drafting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} {drafting ? "Generating…" : "Generate AI draft"}
+                </button>
+              </div>
               {/* Questions */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
@@ -499,14 +521,14 @@ export default function QuestionManager() {
               <button
                 className="px-4 py-2 border rounded hover:bg-muted transition"
                 onClick={() => setIsDialogOpen(false)}
-                disabled={saving}
+                disabled={saving || drafting}
               >
                 Cancel
               </button>
               <button
                 className="px-4 py-2 bg-primary text-primary-foreground rounded hover:opacity-90 transition flex items-center gap-2 disabled:opacity-60"
                 onClick={handleSave}
-                disabled={saving}
+                disabled={saving || drafting}
               >
                 {saving && <Loader2 className="w-4 h-4 animate-spin" />}
                 {editingQuiz ? "Update Quiz" : "Create Quiz"}

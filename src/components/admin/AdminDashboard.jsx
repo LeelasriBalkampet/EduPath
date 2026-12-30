@@ -1,12 +1,9 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "../../context/AuthContext";
 import {
-  LogOut,
   Users,
   BookOpen,
   BarChart3,
-  Settings,
-  ShieldCheck,
   Plus,
   HelpCircle,
   Layers,
@@ -14,6 +11,7 @@ import {
   Calendar,
 } from "lucide-react";
 
+import AcademicShell from "../ui/AcademicShell";
 import QuestionManager from "./QuestionManager";
 import StudentList from "./StudentList";
 import AdminAnalytics from "./AdminAnalytics";
@@ -121,12 +119,12 @@ export default function AdminDashboard() {
         return (
           <div className="space-y-6 animate-fade-in">
             {/* Stats */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
               {statCards.map((item, i) => (
-                <div
+                <button
                   key={i}
                   onClick={() => setActiveTab(item.tab)}
-                  className="rounded-xl border p-6 hover:scale-[1.02] transition-transform cursor-pointer hover:border-primary/40 hover:shadow-sm"
+                  className="metric-card text-left rounded-xl border p-5 bg-card cursor-pointer hover:border-primary/40"
                 >
                   <div className="flex items-center gap-4">
                     <div
@@ -145,7 +143,7 @@ export default function AdminDashboard() {
                       )}
                     </div>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
 
@@ -157,7 +155,7 @@ export default function AdminDashboard() {
                   Question Management
                 </h3>
                 <p className="text-muted-foreground mb-4">
-                  Create, edit, and manage quiz questions across different
+                  Review AI-generated questions and manage shared quizzes across different
                   topics and difficulty levels.
                 </p>
                 <button
@@ -236,59 +234,12 @@ export default function AdminDashboard() {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="sticky top-0 z-50 bg-card/80 backdrop-blur-lg border-b border-border">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-xl gradient-accent flex items-center justify-center">
-                <ShieldCheck className="w-5 h-5 text-accent-foreground" />
-              </div>
-              <div>
-                <h1 className="font-bold text-lg">Admin Dashboard</h1>
-                <p className="text-sm text-muted-foreground">
-                  Welcome, {user?.name}
-                </p>
-              </div>
-            </div>
-
-            <button
-              className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-              onClick={logout}
-            >
-              <LogOut className="w-4 h-4" />
-              Logout
-            </button>
-          </div>
-
-          {/* Navigation */}
-          <nav className="flex gap-1 mt-4 -mb-4 overflow-x-auto">
-            {[
-              { id: "overview", label: "Overview", icon: BarChart3 },
-              { id: "questions", label: "Questions", icon: BookOpen },
-              { id: "students", label: "Students", icon: Users },
-              { id: "learningPlans", label: "Learning Plans", icon: Calendar },
-              { id: "analytics", label: "Analytics", icon: BarChart3 },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-3 text-sm font-medium rounded-t-lg ${activeTab === tab.id
-                  ? "bg-background text-accent border-b-2 border-accent"
-                  : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
-                  }`}
-              >
-                <tab.icon className="w-4 h-4" />
-                {tab.label}
-              </button>
-            ))}
-          </nav>
-        </div>
-      </header>
-
-      <main className="container mx-auto px-4 py-6">{renderContent()}</main>
-    </div>
-  );
+  return <AcademicShell user={user} role="admin" tabs={[
+    { id: "overview", label: "Overview", icon: BarChart3 },
+    { id: "questions", label: "Questions", icon: BookOpen },
+    { id: "quizBrowser", label: "Quiz library", icon: Layers },
+    { id: "students", label: "Students", icon: Users },
+    { id: "learningPlans", label: "Learning plans", icon: Calendar },
+    { id: "analytics", label: "Analytics", icon: BarChart3 },
+  ]} activeTab={activeTab} onTab={setActiveTab} logout={logout}>{renderContent()}</AcademicShell>;
 }

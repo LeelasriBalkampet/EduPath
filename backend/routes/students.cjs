@@ -156,7 +156,8 @@ router.post('/:id/resources', authenticate, requireRole('admin'), validationRule
             student.suggestedResources = [];
         }
 
-        student.suggestedResources.push({ topic, title, url, description });
+        if (!require('../services/resources.cjs').safeHttps(url)) return res.status(400).json({ error: 'Enter a valid HTTPS resource URL' });
+        student.suggestedResources.push({ topic, title, url, description, sourceType: 'manual' });
         console.log(`[DEBUG] Resource pushed. Total count: ${student.suggestedResources.length}`);
 
         await student.save();

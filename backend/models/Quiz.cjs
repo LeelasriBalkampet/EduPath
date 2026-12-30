@@ -25,6 +25,7 @@ const questionSchema = new mongoose.Schema({
             message: 'Correct answer index must be valid'
         }
     },
+    explanation: { type: String, default: '' },
     difficulty: {
         type: String,
         enum: ['easy', 'medium', 'hard'],
@@ -57,6 +58,8 @@ const quizSchema = new mongoose.Schema({
             message: 'Quiz must have at least one question'
         }
     },
+    source: { type: String, enum: ['admin', 'ai'], default: 'admin' },
+    retired: { type: Boolean, default: false },
     createdBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',

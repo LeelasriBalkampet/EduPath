@@ -17,6 +17,7 @@ const resourceSchema = new mongoose.Schema({
     description: {
         type: String
     },
+    sourceType: { type: String, enum: ['checked', 'search', 'manual'] },
     suggestedAt: {
         type: Date,
         default: Date.now

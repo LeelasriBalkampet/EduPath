@@ -1,0 +1,80 @@
+# EduPath — Assessment and Resource Reliability Upgrade
+
+## What changed
+
+- Students can generate a 5-, 8- or 10-question AI assessment using their selected topic and difficulty.
+- Shared admin-created quizzes remain available. The server snapshots and randomizes question and option ordering, then withholds answer keys and explanations until completion.
+- Stage 1 grades the initial assessment on the server; it creates three new applied multiple-choice questions on the same concepts, using initial outcomes as context. Stage 2 grades the follow-up. The working learning score is **min(initial percentage, follow-up percentage)**, a conservative heuristic rather than a validated mastery or integrity classifier. A follow-up below 70% or a drop of at least 25 percentage points is flagged for additional review, never as proof of cheating.
+- The combined score updates topic averages from stored attempts, recommendations and learning-path generation. Existing topic-strength boundaries remain below 50% weak, 50–69% average and 70% or greater strong. Resources are recommended below 70%. Existing historical attempts remain available, but were not concept-verified.
+- If AI is unavailable, retry or finish an existing quiz as unverified practice (not added to mastery history). A completed assessment is saved server-side with separate stage scores, answer reviews and a unique assessment-session ID.
+- Admins can generate five-question drafts for review, publish shared quizzes, inspect AI-generated initial assessments and retire a quiz without deleting its historical records. Public registration is student-only; existing administrators can still log in.
+- Learning-plan generation uses AI for activities, not URLs. The backend selects topic-matched catalogue pages, checks existing catalogue links for a reachable HTML response with a timeout and no arbitrary redirects, and constructs explicitly labelled topic/activity search URLs when a suitable direct link is unavailable. It also replaces old unmarked AI links for display with labelled search links, preserving tracker positions and completion flags. Existing new-format admin HTTPS links are marked as manual, not verified. A successful HTTP response is not proof that the page fully meets the learner's needs.
+- Source-only ZIP omits dependencies, generated build files, secrets, database snapshots, server logs and uploaded PDFs.
+
+## Run locally (Windows / VS Code)
+
+1. Back up your existing project folder and MongoDB database. Extract this ZIP to a **new folder** rather than overwriting the only copy.
+2. Open the extracted EduPath folder in VS Code. Install Node.js 22 LTS (22.12 or newer) or another supported Node version.
+3. Copy root `.env.example` to root `.env`. For local development, set `VITE_API_URL=http://localhost:5000`. Keep the original deployed backend URL for a production build.
+4. Copy `backend/.env.example` to `backend/.env`. Set your own `MONGODB_URI`, `JWT_SECRET` (at least 24 characters, random and private), and existing `GROQ_API_KEY` and/or `GEMINI_API_KEY`. Do not paste secrets into public source or chat. Rotate credentials included in the original ZIP and update them locally and in Render. Changing JWT_SECRET signs users out until they log in again.
+5. In a terminal for the backend:
+
+   ```powershell
+   cd backend
+   npm ci
+   npm test
+   npm start
+   ```
+
+6. In a second terminal at the root EduPath folder:
+
+   ```powershell
+   npm ci
+   npm run dev
+   ```
+
+   Open the URL printed by Vite, usually http://localhost:5173.
+
+Existing admins still log in. To create a new administrator without deleting records, set ADMIN_EMAIL, ADMIN_PASSWORD (at least 12 characters) and optionally ADMIN_NAME as temporary environment variables in the backend terminal, then run `npm run create-admin`. Remove the variables after use. Public registration creates students only. **Do not run npm run seed against your real database**: the old script deletes users and quizzes and is now explicitly guarded by ALLOW_DEMO_SEED.
+
+## Manual acceptance testing (requires your own database and AI credentials)
+
+- Log in as student; open Quizzes; generate a quiz with a topic, difficulty and count. Check that exactly the selected number of initial questions appear, then exactly three new verification questions.
+- Finish both stages; verify that both percentages, conservative learning score and answer explanations appear. Check Dashboard / Learning Path for updated topic scores. A low follow-up should produce a review recommendation.
+- Try an existing admin-created quiz: it should still work in the new two-stage flow.
+- In developer tools, inspect pre-submission quiz responses; no answer keys or explanations should be transmitted.
+- Disable AI credentials in a separate local test configuration; initial follow-up should fail cleanly; unverified practice should not change mastery history.
+- Generate a learning plan for Database Management, Web Development and a custom topic; inspect links and fallback labels, mark a resource complete, reopen historical plans and submit the confidence prompt.
+- Log in as admin; open Quiz Management; generate a draft, review the question text and key, save and start the resulting shared quiz as student. Retire one test quiz and verify existing history remains.
+- Verify AI output factual correctness before using it in formal research.
+
+## Deployment
+
+Build locally first (`npm run build`). Merge the changes into a new Git branch, inspect the diff, and deploy backend and frontend together (the old single-stage endpoint is intentionally rejected). Update Render environment variables and Vercel's VITE_API_URL. This ZIP does not deploy anything automatically and no live DB was touched. Back up the DB first; MongoDB will create the new assessment collection and indexes on startup. Existing users/quizzes/plans remain in place. Existing stored plan resources without provenance metadata are rendered as topic-specific search results; older manual links without provenance are not distinguishable from generated links and may also be redirected to search.
+
+## Verification and limitations
+
+- Production frontend build completed with non-fatal bundle-size and mixed dynamic/static import warnings.
+- Backend route load and automated tests cover AI JSON validation, answer redaction, shuffling, invalid submissions, conservative scoring, Mongoose schema validation, URL allowlisting, HTTP failure/search fallback, and a mocked HTTP two-stage workflow.
+- No live model API, MongoDB Atlas, Vercel or Render was accessed; live tests and manual browser testing remain necessary. Mocked tests use synthetic results, not research findings.
+- MCQ follow-up questions provide extra evidence, but learners can still use external help. Three questions are a small sample; the lower-score heuristic may underestimate proficiency. Do not make cheating accusations or publication novelty/accuracy claims based on this feature alone.
+- Checked pages are checked at generation time only. Source availability and content can subsequently change. Search links are not verified individual resources. AI questions and explanations still need human evaluation.
+- Session snapshots expire after 24 hours; abandoned attempts are not resumed automatically. The original admin-created question bank still exists and the administrator can review the AI initial questions. Review data from completed follow-ups is persisted in attempt records. Existing dependency versions were retained; a separate security/dependency audit is recommended before production.
+
+## Academic UI and multilingual tutor update
+
+- The public product name stays EduPath. Student and admin use a shared responsive sidebar layout, with a quieter green/slate palette, clear typography and accessible buttons.
+- The AI tutor now covers all academic subjects when an online AI provider is available. New chats use a localized, subject-neutral empty state. Old conversations are kept. Assistant Markdown is rendered as safe React elements (not raw HTML).
+- Listen detects the response script, uses matching English/Hindi/Telugu device voices, and gives an explicit error when a voice is unavailable. Enable **Online voice fallback** in the tutor to request Gemini speech only when a local voice is missing or fails. The existing backend `GEMINI_API_KEY` is required for online voice, and the model must be available to your account and quota. A valid Groq key alone still supports text tutoring. Online speech sends the selected answer to Gemini; it is not requested automatically.
+- The earlier two-stage quizzes, server-side scoring, resource catalogue/search fallback, and admin review tools remain in place.
+- No database migration, name change, JWT change, or new MongoDB cluster is required. Retain your existing private `backend/.env` (and root `.env`, if present). Never share these files.
+
+### Local update
+
+Extract this ZIP to a new folder, privately copy the existing `backend/.env` and optional root `.env` into the corresponding new directories. Open two terminals within the newly extracted EduPath directory:
+
+Backend: `cd backend`, `npm ci`, `npm start`.
+
+Frontend: `npm ci`, `npm run dev`.
+
+Use your existing account and database. Check language selection, ask questions across subjects, click Listen in Hindi/Telugu, then test the optional online fallback if required. Do not seed or reset the database merely to install this update.

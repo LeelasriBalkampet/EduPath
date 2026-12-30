@@ -150,7 +150,7 @@ export default function AILearningPlan({ quizId, onClose }) {
                                                     className="flex items-center gap-2 text-xs text-muted-foreground hover:text-primary transition"
                                                 >
                                                     <ResIcon className="w-3 h-3" />
-                                                    <span className="truncate">{res.title}</span>
+                                                    <span className="truncate">{res.title}{res.sourceType === "checked" && " · Checked page"}{res.sourceType === "manual" && " · Admin link"}</span>
                                                 </a>
                                             );
                                         })}

@@ -5,12 +5,13 @@ const { validationRules, validate } = require('../middleware/validation.cjs');
 const { authenticate } = require('../middleware/auth.cjs');
 
 const router = express.Router();
+const { presentLegacyResource } = require('../services/resources.cjs');
 
 // Generate JWT token
 const generateToken = (userId) => {
     return jwt.sign(
         { userId },
-        process.env.JWT_SECRET || 'edupath_super_secret_jwt_key_2026',
+        process.env.JWT_SECRET,
         { expiresIn: process.env.JWT_EXPIRE || '7d' }
     );
 };
@@ -21,6 +22,7 @@ const generateToken = (userId) => {
 router.post('/register', validationRules.register, validate, async (req, res) => {
     try {
         const { email, password, name, role } = req.body;
+        if (role && role !== 'student') return res.status(403).json({ error: 'Administrator accounts must be created by the operator.' });
 
         // Check if user already exists
         const existingUser = await User.findOne({ email });
@@ -33,7 +35,7 @@ router.post('/register', validationRules.register, validate, async (req, res) =>
             email,
             password,
             name,
-            role: role || 'student'
+            role: 'student'
         });
 
         await user.save();
@@ -51,7 +53,7 @@ router.post('/register', validationRules.register, validate, async (req, res) =>
                 role: user.role,
                 preferredLanguage: user.preferredLanguage,
                 topicScores: user.topicScores,
-                suggestedResources: user.suggestedResources
+                suggestedResources: user.suggestedResources.map(r => presentLegacyResource(r, r.topic))
             }
         });
     } catch (error) {
@@ -94,7 +96,7 @@ router.post('/login', validationRules.login, validate, async (req, res) => {
                 role: user.role,
                 preferredLanguage: user.preferredLanguage,
                 topicScores: user.topicScores,
-                suggestedResources: user.suggestedResources
+                suggestedResources: user.suggestedResources.map(r => presentLegacyResource(r, r.topic))
             }
         });
     } catch (error) {
@@ -118,7 +120,7 @@ router.get('/me', authenticate, async (req, res) => {
                 role: user.role,
                 preferredLanguage: user.preferredLanguage,
                 topicScores: user.topicScores,
-                suggestedResources: user.suggestedResources,
+                suggestedResources: user.suggestedResources.map(r => presentLegacyResource(r, r.topic)),
                 createdAt: user.createdAt
             }
         });

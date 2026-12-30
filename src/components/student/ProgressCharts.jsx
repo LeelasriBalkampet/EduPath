@@ -41,9 +41,9 @@ export default function ProgressCharts({ topicScores }) {
   };
 
   const pieData = [
-    { name: "Weak", value: strengthCounts.weak, color: "hsl(0, 75%, 55%)" },
-    { name: "Average", value: strengthCounts.average, color: "hsl(45, 95%, 50%)" },
-    { name: "Strong", value: strengthCounts.strong, color: "hsl(160, 70%, 40%)" },
+    { name: "Weak", value: strengthCounts.weak, color: "#b44949" },
+    { name: "Average", value: strengthCounts.average, color: "#aa792b" },
+    { name: "Strong", value: strengthCounts.strong, color: "#3c7758" },
   ].filter((d) => d.value > 0);
 
   return (
@@ -95,6 +95,8 @@ export default function ProgressCharts({ topicScores }) {
               />
               <Bar
                 dataKey="score"
+                isAnimationActive={false}
+                maxBarSize={28}
                 fill="hsl(var(--primary))"
                 radius={[0, 4, 4, 0]}
               />
@@ -120,6 +122,7 @@ export default function ProgressCharts({ topicScores }) {
                 outerRadius={100}
                 paddingAngle={5}
                 dataKey="value"
+                isAnimationActive={false}
               >
                 {pieData.map((entry, index) => (
                   <Cell key={index} fill={entry.color} />

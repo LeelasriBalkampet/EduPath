@@ -89,8 +89,8 @@ export default function RegisterForm({ onBack, onLoginClick, onSuccess }) {
     };
 
     return (
-        <div className="min-h-screen gradient-hero flex items-center justify-center p-4">
-            <div className="w-full max-w-md bg-card/95 border rounded-2xl p-6 animate-scale-in relative">
+        <div className="min-h-screen auth-background flex items-center justify-center p-4">
+            <div className="w-full max-w-md bg-card border rounded-2xl p-8 shadow-sm animate-scale-in relative">
                 {/* Back Button */}
                 <button
                     onClick={onBack}

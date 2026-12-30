@@ -134,12 +134,18 @@ class ApiClient {
         create: (data) => this.post('/api/quizzes', data),
         update: (id, data) => this.put(`/api/quizzes/${id}`, data),
         delete: (id) => this.delete(`/api/quizzes/${id}`),
-        submitAttempt: (id, answers) => this.post(`/api/quizzes/${id}/attempt`, { answers }),
+        generate: (topic, difficulty, count) => this.post('/api/quizzes/generate', { topic, difficulty, count }),
+        draft: (topic, difficulty) => this.post('/api/quizzes/draft', { topic, difficulty }),
+        start: (id) => this.post(`/api/quizzes/${id}/start`, {}),
+        submitInitial: (id, answers) => this.post(`/api/quizzes/session/${id}/initial`, { answers }),
+        submitVerification: (id, answers) => this.post(`/api/quizzes/session/${id}/finish`, { answers }),
+        finishPractice: (id, answers) => this.post(`/api/quizzes/session/${id}/practice`, { answers }),
         getAttempts: (studentId) => this.get(`/api/quizzes/attempts/${studentId}`),
     };
 
     // Chat endpoints
     chat = {
+        speech: (text, language, signal) => this.request('/api/chat/speech', { method: 'POST', body: JSON.stringify({ text, language }), signal }),
         sendMessage: (message, language) => this.post('/api/chat', { message, language }),
         getHistory: (userId) => this.get(`/api/chat/history/${userId}`),
         clearHistory: (userId) => this.delete(`/api/chat/history/${userId}`),

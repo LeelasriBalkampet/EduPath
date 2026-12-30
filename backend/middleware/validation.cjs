@@ -94,7 +94,9 @@ const validationRules = {
         body('message')
             .trim()
             .notEmpty()
-            .withMessage('Message cannot be empty'),
+            .withMessage('Message cannot be empty')
+            .isLength({ max: 4000 })
+            .withMessage('Message must be at most 4000 characters'),
         body('language')
             .optional()
             .isIn(['en', 'hi', 'te'])

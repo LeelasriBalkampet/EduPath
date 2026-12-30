@@ -8,6 +8,7 @@ const Quiz = require('./models/Quiz.cjs');
 
 const seedData = async () => {
     try {
+        if (process.env.ALLOW_DEMO_SEED !== 'YES_DELETE_ALL_USERS_AND_QUIZZES') throw new Error('Demo seed is destructive. Use only an isolated demo database. See UPGRADE.md.');
         // Connect to MongoDB
         const mongoURI = process.env.MONGODB_URI || 'mongodb://localhost:27017/edupath';
         await mongoose.connect(mongoURI);

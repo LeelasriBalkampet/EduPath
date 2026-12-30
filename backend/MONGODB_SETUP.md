@@ -29,7 +29,7 @@
 3. Select **Node.js** driver
 4. Copy the connection string (looks like):
    ```
-   mongodb+srv://<username>:<password>@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority
+   mongodb+srv://<username>:<password>@<cluster>/edupath
    ```
 
 ## Step 5: Update .env File
@@ -37,7 +37,7 @@
 1. Open `backend/.env`
 2. Replace the `MONGODB_URI` value with your connection string:
    ```env
-   MONGODB_URI=mongodb+srv://your-username:your-password@cluster0.xxxxx.mongodb.net/edupath?retryWrites=true&w=majority
+   MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>/edupath
    ```
 3. Replace `<username>` and `<password>` with your actual credentials
 4. Add `/edupath` before the `?` to specify the database name

@@ -14,7 +14,10 @@ const aiRoutes = require('./routes/ai.cjs');
 
 const app = express();
 
-// Connect to MongoDB
+// Require a private signing key before accepting requests.
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 24) {
+  throw new Error('Configure JWT_SECRET with at least 24 characters in backend/.env');
+}
 connectDB();
 
 // Middleware
@@ -24,16 +27,6 @@ app.use(express.json());
 // Request logging middleware
 app.use((req, res, next) => {
   console.log(`${new Date().toISOString()} - ${req.method} ${req.path}`);
-  if (req.method !== 'GET') {
-    console.log('Body:', JSON.stringify(req.body, null, 2));
-  }
-  const oldJson = res.json;
-  res.json = function (data) {
-    if (req.path === '/api/auth/me') {
-      console.log('[DEBUG] Sending profile:', JSON.stringify(data.user?.suggestedResources?.length, null, 2), 'resources');
-    }
-    return oldJson.apply(res, arguments);
-  };
   next();
 });
 

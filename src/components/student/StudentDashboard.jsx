@@ -1,26 +1,26 @@
 import { useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import {
-  LogOut,
   MessageCircle,
   BookOpen,
   TrendingUp,
   Target,
   GraduationCap,
   ChevronRight,
-  Globe,
 } from "lucide-react";
 
+import AcademicShell from "../ui/AcademicShell";
 import StudentChat from "./StudentChat";
 import QuizList from "./QuizList";
 import LearningPathView from "./LearningPathView";
 import ProgressCharts from "./ProgressCharts";
 
-const LANGUAGES = {
-  en: "English",
-  hi: "Hindi",
-  te: "Telugu",
-};
+const TABS = [
+  { id: "dashboard", label: "Overview", icon: TrendingUp },
+  { id: "chat", label: "AI Tutor", icon: MessageCircle },
+  { id: "quizzes", label: "Assessments", icon: BookOpen },
+  { id: "learning-path", label: "Learning plan", icon: Target }
+];
 
 export default function StudentDashboard() {
   const { user, logout, updateLanguage, currentStudent } = useAuth();
@@ -46,8 +46,12 @@ export default function StudentDashboard() {
       default:
         return (
           <div className="space-y-6 animate-fade-in">
+            <section className="dashboard-intro">
+              <div><h2>Welcome back, {user?.name?.split(" ")[0] || "student"}.</h2><p>Review your progress and decide what to learn next.</p></div>
+              <button className="app-button" onClick={() => setActiveTab("quizzes")}>Start an assessment <ChevronRight size={17}/></button>
+            </section>
             {/* Stats */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
               <StatCard
                 icon={BookOpen}
                 label="Total Quizzes"
@@ -74,11 +78,11 @@ export default function StudentDashboard() {
               />
             </div>
 
-            {/* Charts */}
-            <ProgressCharts topicScores={student.topicScores || []} />
 
+
+            <h3 className="section-heading">Continue learning</h3>
             {/* Quick Actions */}
-            <div className="grid md:grid-cols-3 gap-4">
+            <div className="grid lg:grid-cols-3 gap-4">
               <ActionCard
                 icon={MessageCircle}
                 title="AI Tutor Chat"
@@ -100,6 +104,8 @@ export default function StudentDashboard() {
 
             </div>
 
+            <h3 className="section-heading">Performance overview</h3>
+            <ProgressCharts topicScores={student.topicScores || []} />
             {/* Weak Topics */}
             {weakTopics.length > 0 && (
               <div className="border rounded-xl p-6 bg-destructive/5 border-destructive/30">
@@ -124,89 +130,17 @@ export default function StudentDashboard() {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="sticky top-0 z-50 bg-card/80 backdrop-blur border-b">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex justify-between items-center">
-            <div className="flex gap-4 items-center">
-              <div className="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center">
-                <GraduationCap className="w-5 h-5 text-primary-foreground" />
-              </div>
-              <div>
-                <h1 className="font-bold">EduPath</h1>
-                <p className="text-sm text-muted-foreground">
-                  Welcome, {user?.name}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4">
-              {/* Language */}
-              <div className="flex items-center gap-2">
-                <Globe className="w-4 h-4" />
-                <select
-                  value={student.preferredLanguage || "en"}
-                  onChange={(e) => updateLanguage(e.target.value)}
-                  className="border rounded px-2 py-1"
-                >
-                  {Object.entries(LANGUAGES).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <button
-                onClick={logout}
-                className="flex items-center gap-2 text-sm"
-              >
-                <LogOut className="w-4 h-4" /> Logout
-              </button>
-            </div>
-          </div>
-
-          {/* Navigation */}
-          <nav className="flex gap-2 mt-4 flex-wrap">
-            {[
-              ["dashboard", "Dashboard", TrendingUp],
-              ["chat", "AI Tutor", MessageCircle],
-              ["quizzes", "Quizzes", BookOpen],
-              ["learning-path", "Learning Path", Target],
-            ].map(([id, label, Icon]) => (
-              <button
-                key={id}
-                onClick={() => setActiveTab(id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded ${activeTab === id
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground"
-                  }`}
-              >
-                <Icon className="w-4 h-4" />
-                {label}
-              </button>
-            ))}
-          </nav>
-        </div>
-      </header>
-
-      <main className="container mx-auto px-4 py-6">
-        {renderContent()}
-      </main>
-    </div>
-  );
+  return <AcademicShell user={user} role="student" tabs={TABS} activeTab={activeTab} onTab={setActiveTab} logout={logout} language={student.preferredLanguage} onLanguage={updateLanguage}>{renderContent()}</AcademicShell>;
 }
 
 /* ---------- Small Components ---------- */
 
 function StatCard({ icon: Icon, label, value, color, iconColor = "text-white" }) {
   return (
-    <div className="border rounded-xl p-6 hover:scale-[1.02] transition">
-      <div className="flex items-center gap-4">
+    <div className="metric-card border rounded-xl p-5 bg-card">
+      <div className="flex flex-col items-start gap-3">
         <div
-          className={`w-12 h-12 rounded-xl flex items-center justify-center ${color}`}
+          className={`w-10 h-10 rounded-lg flex items-center justify-center ${color}`}
         >
           <Icon className={`w-6 h-6 ${iconColor}`} />
         </div>
@@ -221,13 +155,13 @@ function StatCard({ icon: Icon, label, value, color, iconColor = "text-white" })
 
 function ActionCard({ icon: Icon, title, subtitle, onClick }) {
   return (
-    <div
+    <button
       onClick={onClick}
-      className="border rounded-xl p-6 cursor-pointer hover:scale-[1.02] transition group"
+      className="dashboard-action border rounded-xl p-5 text-left group bg-card"
     >
       <div className="flex justify-between items-center">
         <div className="flex gap-4 items-center">
-          <div className="w-12 h-12 rounded-xl gradient-primary flex items-center justify-center">
+          <div className="w-10 h-10 rounded-lg gradient-primary flex items-center justify-center">
             <Icon className="w-6 h-6 text-primary-foreground" />
           </div>
           <div>
@@ -237,6 +171,6 @@ function ActionCard({ icon: Icon, title, subtitle, onClick }) {
         </div>
         <ChevronRight className="w-5 h-5 text-muted-foreground group-hover:translate-x-1 transition" />
       </div>
-    </div>
+    </button>
   );
 }
