@@ -4,7 +4,8 @@ const resource = new mongoose.Schema({
   url: { type: String, required: true, maxlength: 2048 },
   type: { type: String, enum: ['article','video','practice','pdf'], default: 'article' },
   sourceType: { type: String, enum: ['checked','search','manual','curated'], required: true },
-  description: { type: String, default: '', maxlength: 500 }
+  description: { type: String, default: '', maxlength: 500 },
+  language: { type: String, enum: ['en','hi','te','unknown'] }
 });
 const lesson = new mongoose.Schema({
   title: { type: String, required: true, maxlength: 120 },
@@ -20,6 +21,6 @@ const schema = new mongoose.Schema({
   category: { type: String, enum: ['Computing','Mathematics','Science','Business','Languages','Other'], default: 'Other' },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   published: { type: Boolean, default: false, index: true },
-  lessons: { type: [lesson], validate: v => v.length >= 3 && v.length <= 8 }
+  lessons: { type: [lesson], validate: v => v.length >= 3 && v.length <= 10 }
 }, { timestamps: true, optimisticConcurrency: true });
 module.exports = mongoose.model('Course', schema);

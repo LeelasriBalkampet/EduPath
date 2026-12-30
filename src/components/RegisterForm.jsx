@@ -1,5 +1,5 @@
 import { useState } from "react";
-import hero from "../assets/learning-hero.webp";
+import ProductPreview from "./ui/ProductPreview";
 import {
     GraduationCap,
     ArrowLeft,
@@ -215,7 +215,7 @@ export default function RegisterForm({ onBack, onLoginClick, onSuccess }) {
                         </button>
                     </p>
                 </div>
-            </div></div><aside className="auth-art-side"><img src={hero} alt="Student exploring ideas"/><div><h2>Make learning yours.</h2><p>One course, one lesson, one discovery at a time.</p></div></aside>
+            </div></div><aside className="auth-art-side"><ProductPreview/><div><h2>Make learning yours.</h2><p>One course, one lesson, one discovery at a time.</p></div></aside>
         </div>
     );
 }

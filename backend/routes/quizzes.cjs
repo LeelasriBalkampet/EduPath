@@ -85,9 +85,9 @@ router.post('/course/:courseId/:lessonId', ...student, async (req,res) => {
 router.post('/generate', ...student, async (req, res) => {
     const topic = typeof req.body.topic === 'string' ? req.body.topic.trim() : '';
     const difficulty = req.body.difficulty || 'medium';
-    const count = req.body.count ?? 5;
-    if (!topic || topic.length > 100 || !DIFFICULTIES.includes(difficulty) || ![5, 8, 10].includes(count)) {
-        return res.status(400).json({ error: 'Choose a valid topic, difficulty and question count.' });
+    const count = {easy:5,medium:8,hard:10}[difficulty];
+    if (!topic || topic.length > 100 || !DIFFICULTIES.includes(difficulty)) {
+        return res.status(400).json({ error: 'Choose a valid topic and difficulty.' });
     }
     try {
         const questions = await aiGuard(req.user._id, async () => {

@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
-import { MessageCircle, ClipboardCheck, LibraryBig, LayoutDashboard } from "lucide-react";
+import { MessageCircle, ClipboardCheck, LibraryBig, LayoutDashboard, Trophy } from "lucide-react";
 import AcademicShell from "../ui/AcademicShell";
 import CourseLibrary from "../courses/CourseLibrary";
 import StudentChat from "./StudentChat";
 import QuizList from "./QuizList";
 import LearningPathView from "./LearningPathView";
 import DashboardOverview from "./DashboardOverview";
+import Leaderboard from "./Leaderboard";
 import api from "../../utils/api";
 
 const TABS=[
@@ -14,9 +15,10 @@ const TABS=[
  {id:"courses",label:"Courses",icon:LibraryBig},
  {id:"quizzes",label:"Assessments",icon:ClipboardCheck},
  {id:"chat",label:"AI Tutor",icon:MessageCircle},
+ {id:"community",label:"Community",icon:Trophy},
 ];
 export default function StudentDashboard(){
- const {user,logout,updateLanguage,currentStudent}=useAuth();
+ const {user,logout,updateLanguage,currentStudent,refreshUser}=useAuth();
  const student=currentStudent||{};
  const [activeTab,setActiveTab]=useState("dashboard");
  const [courseMode,setCourseMode]=useState("explore");
@@ -25,7 +27,8 @@ export default function StudentDashboard(){
  useEffect(()=>{
   if(activeTab!=="dashboard")return;
   let cancel=false;
-  api.courses.list().then(d=>{if(!cancel){setCourses((d.courses||[]).filter(c=>c.enrolled));setCoursesUnavailable(false);}}).catch(()=>{if(!cancel)setCoursesUnavailable(true);});
+  api.courses.list(true).then(d=>{if(!cancel){setCourses((d.courses||[]).filter(c=>c.enrolled));setCoursesUnavailable(false);}}).catch(()=>{if(!cancel)setCoursesUnavailable(true);});
+  refreshUser();
   api.courses.activity().then(d=>{if(!cancel){setEvents(d.events||[]);setStudyDays(d.studyDays||[]);setUnavailable(false);}}).catch(()=>{if(!cancel)setUnavailable(true);});
   return()=>{cancel=true};
  },[activeTab]);
@@ -50,11 +53,13 @@ export default function StudentDashboard(){
   if(tab==="quizzes")setQuizTopic(value||"");
   setActiveTab(tab);
  }
+ function courseUpdated(course){if(course.enrolled)setCourses(prev=>[course,...prev.filter(c=>c._id!==course._id)]);}
  function openCourse(id,lesson){setCourseMode("mine");setCourseId(id);setLessonId(lesson||null);setActiveTab("courses");}
  return <AcademicShell user={user} role="student" tabs={TABS} activeTab={activeTab} onTab={navigate} logout={logout} language={student.preferredLanguage} onLanguage={updateLanguage}>
  {activeTab==="dashboard"?<DashboardOverview student={student} user={user} courses={courses} events={events} studyDays={studyDays} unavailable={unavailable} coursesUnavailable={coursesUnavailable} onNavigate={navigate} onCourse={openCourse}/>
- :activeTab==="courses"?<CourseLibrary key={courseId||courseMode} language={student.preferredLanguage||"en"} initialMode={courseMode} initialCourseId={courseId} initialLessonId={lessonId} onRevision={()=>setActiveTab("revision")}/>
+ :activeTab==="courses"?<CourseLibrary key={courseId||courseMode} language={student.preferredLanguage||"en"} initialMode={courseMode} initialCourseId={courseId} initialLessonId={lessonId} onCourseUpdated={courseUpdated} onRevision={()=>setActiveTab("revision")}/>
  :activeTab==="quizzes"?<QuizList initialTopic={quizTopic}/>
+ :activeTab==="community"?<Leaderboard/>
  :activeTab==="revision"?<div className="space-y-4"><button className="app-button secondary" onClick={()=>navigate("courses","mine")}>Back to courses</button><LearningPathView/></div>
  :<StudentChat/>}
  </AcademicShell>;

@@ -11,7 +11,6 @@ export default function QuizList({initialTopic=""}) {
   const [error, setError] = useState("");
   const [topic, setTopic] = useState(initialTopic||"");
   const [difficulty, setDifficulty] = useState("medium");
-  const [count, setCount] = useState(5);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -24,7 +23,7 @@ export default function QuizList({initialTopic=""}) {
     setBusy(true);
     setError("");
     try {
-      const data = quizId ? await api.quizzes.start(quizId) : await api.quizzes.generate(topic, difficulty, count);
+      const data = quizId ? await api.quizzes.start(quizId) : await api.quizzes.generate(topic, difficulty);
       if(!data.session?.requiresWritten)throw new Error("The running backend has an older assessment API. Restart the updated backend before testing.");
       setSession(data.session);
     } catch (err) { setError(err.message || "Could not start quiz."); }
@@ -45,7 +44,7 @@ export default function QuizList({initialTopic=""}) {
       <section className="assessment-create">
         <h3 className="font-semibold text-lg flex items-center gap-2"><Sparkles className="w-5 h-5" /> Generate your assessment</h3>
         <div className="assessment-flow"><div><b>1</b><strong>Concept check</strong><span>Choices + confidence</span></div><div><b>2</b><strong>Apply knowledge</strong><span>New scenarios</span></div><div><b>3</b><strong>Explain your answer</strong><span>Written reasoning + rubric</span></div></div>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2">
           <label className="text-sm font-medium">Topic
             <input list="edupath-topics" maxLength={100} value={topic} onChange={e => setTopic(e.target.value)} className="mt-1 w-full border rounded-lg px-3 py-2 bg-background" placeholder="e.g. Database joins" />
             <datalist id="edupath-topics">{TOPICS.map(t => <option key={t} value={t} />)}</datalist>
@@ -55,12 +54,8 @@ export default function QuizList({initialTopic=""}) {
               <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
             </select>
           </label>
-          <label className="text-sm font-medium">Initial questions
-            <select value={count} onChange={e => setCount(Number(e.target.value))} className="mt-1 w-full border rounded-lg px-3 py-2 bg-background">
-              <option value={5}>5</option><option value={8}>8</option><option value={10}>10</option>
-            </select>
-          </label>
         </div>
+        <p className="text-xs text-muted-foreground">Question count is selected automatically for the difficulty. Every assessment includes concept checks, new scenarios and written reasoning.</p>
         <button disabled={busy || !topic.trim()} onClick={() => startQuiz()} className="studio-primary">
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} {busy ? "Preparing assessment…" : "Generate & start"}
         </button>

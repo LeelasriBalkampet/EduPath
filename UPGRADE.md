@@ -138,3 +138,10 @@ StudyDay collection and indexes when the updated backend runs.
 - Schedule lessons from a course's **Plan this lesson** date picker. Planned
   dates and completed lessons are stored in the existing course progress records.
   Old data remains intact.
+
+### December 30 refinement
+- Landing and authentication previews are screenshots of the actual application with synthetic demo account data; no generated illustrations are used. Course cards use typography and progress indicators instead of artwork.
+- Course creation requires only topic, category, level and language. The server selects 3–10 lessons from the topic scope, with level-based fallback when the planner is unavailable. Standalone assessments require topic and difficulty; the server selects 5, 8 or 10 initial questions by difficulty, preserving the application and written verification stages.
+- Course resources prioritize selected-language direct sources. Existing unrelated automatic links are suppressed for students; administrators can still edit them. If no appropriate regional resource is found, the interface explicitly labels optional other-language links. Video title/metadata does not guarantee audio language. Live discovery depends on provider and publisher availability.
+- Community replaces the prior opt-in study-time ranking with a paginated list of all registered student accounts, ordered by their mean verified assessment score. Unassessed learners are included but unranked, ties share a rank, and peer names and emails are not disclosed. Scores from different difficulty levels are not standardized measures of ability.
+- Dashboard agenda and calendar read saved dates from existing CourseProgress records. Activity and planned dates are distinct; no database migration or credential change is required.

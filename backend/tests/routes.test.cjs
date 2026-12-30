@@ -38,7 +38,7 @@ test('Mocked HTTP assessment: ownership, hidden keys, two stages, validation, id
     }
     const list=await call('');assert.equal(list.status,200);assert.equal(list.data.quizzes[0].questions[0].correctAnswer,undefined);
     const admin=await call('',undefined,'admin');assert.equal(admin.data.quizzes[0].questions[0].correctAnswer,1);
-    const generated=await call('/generate',{topic:'SQL',difficulty:'medium',count:4});assert.equal(generated.status,400);
+    const generated=await call('/generate',{topic:'SQL',difficulty:'invalid',count:4});assert.equal(generated.status,400);
     const start=await call('/'+quizId+'/start',{});
     assert.equal(start.status,201);const s=start.data.session;
     assert.equal(s.questions.length,5);assert.equal(s.questions[0].correctAnswer,undefined);

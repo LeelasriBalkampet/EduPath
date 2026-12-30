@@ -7,6 +7,7 @@ const ChatHistory=require('../models/ChatHistory.cjs');
 const StudyDay=require('../models/StudyDay.cjs');
 const User=require('../models/User.cjs');
 const {recommendResources}=require('../services/discovery.cjs');
+const {rankStudents}=require('../services/leaderboard.cjs');
 const {authenticate,requireRole}=require('../middleware/auth.cjs');
 const {buildCourse,manualResource,courseSummary,levels,languages,categories}=require('../services/course.cjs');
 const {generateContent}=require('../services/aiService.cjs');
@@ -19,8 +20,11 @@ function guard(handler){return async(req,res)=>{try{await handler(req,res);}catc
 async function load(req,res){if(!valid(req.params.id)){res.status(400).json({error:'Invalid course ID'});return null;}const c=await Course.findOne({_id:req.params.id,...filter(req.user)});if(!c)res.status(404).json({error:'Course not found'});return c;}
 function lesson(c,req,res){const l=valid(req.params.lessonId)?c.lessons.id(req.params.lessonId):null;if(!l)res.status(404).json({error:'Lesson not found'});return l;}
 router.get('/',authenticate,guard(async(req,res)=>{
- const courses=await Course.find(filter(req.user)).sort({updatedAt:-1}).limit(200);
- const progress=req.user.role==='student'?await Progress.find({studentId:req.user._id,courseId:{$in:courses.map(c=>c._id)}}):[];
+ const enrolledOnly=req.user.role==='student'&&req.query.enrolled==='true';
+ const ownProgress=enrolledOnly?await Progress.find({studentId:req.user._id}):null;
+ const query=Course.find({...filter(req.user),...(enrolledOnly?{_id:{$in:ownProgress.map(p=>p.courseId)}}:{})}).sort({updatedAt:-1});
+ const courses=await (enrolledOnly?query:query.limit(200));
+ const progress=ownProgress||(req.user.role==='student'?await Progress.find({studentId:req.user._id,courseId:{$in:courses.map(c=>c._id)}}):[]);
  const byId=new Map(progress.map(p=>[String(p.courseId),p]));
  res.json({courses:courses.map(c=>courseSummary(c,byId.get(String(c._id))))});
 }));
@@ -29,13 +33,13 @@ router.get('/activity',...student,guard(async(req,res)=>{
  const since=new Date();since.setFullYear(since.getFullYear()-1);
  const [progress,attempts,chat,studyDays]=await Promise.all([
   Progress.find({studentId:req.user._id}).select('courseId lessonHistory').lean(),
-  QuizAttempt.find({studentId:req.user._id,completedAt:{$gte:since}}).select('completedAt score topic courseId').sort({completedAt:-1}).limit(1500).lean(),
+  QuizAttempt.find({studentId:req.user._id,completedAt:{$gte:since}}).select('completedAt score topic courseId verificationStatus evidenceMethod initialScore verificationScore writtenScore').sort({completedAt:-1}).limit(1500).lean(),
   ChatHistory.findOne({userId:req.user._id}).select('messages.role messages.timestamp').lean(),
   StudyDay.find({studentId:req.user._id,day:{$gte:since.toISOString().slice(0,10)}}).select('day seconds -_id').sort({day:1}).lean()
  ]);
  const events=[];
  for(const p of progress)for(const h of p.lessonHistory||[])if(h.at&&new Date(h.at)>=since)events.push({at:h.at,type:'lesson',courseId:p.courseId});
- for(const a of attempts)events.push({at:a.completedAt,type:'assessment',score:a.score,topic:a.topic,courseId:a.courseId});
+ for(const a of attempts)events.push({at:a.completedAt,type:'assessment',score:a.score,topic:a.topic,courseId:a.courseId,verificationStatus:a.verificationStatus,evidenceMethod:a.evidenceMethod,initialScore:a.initialScore,verificationScore:a.verificationScore,writtenScore:a.writtenScore});
  for(const m of chat?.messages||[])if(m.role==='user'&&m.timestamp&&new Date(m.timestamp)>=since)events.push({at:m.timestamp,type:'tutor'});
  res.json({events,studyDays,totalSeconds:studyDays.reduce((sum,d)=>sum+d.seconds,0)});
 }));
@@ -47,17 +51,15 @@ router.post('/activity/pulse',...student,guard(async(req,res)=>{
  res.json({ok:true});
 }));
 router.get('/community',...student,guard(async(req,res)=>{
- const now=new Date(),start=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()-((now.getUTCDay()+6)%7)));
- const ids=await User.find({role:'student',shareLeaderboard:true}).select('_id').lean();
- const sharing=ids.some(x=>String(x._id)===String(req.user._id));
- const rows=await StudyDay.aggregate([{$match:{studentId:{$in:ids.map(x=>x._id)},day:{$gte:start.toISOString().slice(0,10)}}},{$group:{_id:'$studentId',seconds:{$sum:'$seconds'}}},{$sort:{seconds:-1,_id:1}}]);
- const own=rows.findIndex(x=>String(x._id)===String(req.user._id));
- res.json({sharing,entries:rows.slice(0,5).map((r,i)=>({rank:i+1,seconds:r.seconds,self:String(r._id)===String(req.user._id)})),ownRank:own<0?null:own+1});
-}));
-router.put('/community',...student,guard(async(req,res)=>{
- if(typeof req.body.sharing!=='boolean')return res.status(400).json({error:'Choose whether to share activity.'});
- await User.updateOne({_id:req.user._id},{$set:{shareLeaderboard:req.body.sharing}});
- res.json({sharing:req.body.sharing});
+ // Rank by average completed, server-verified three-stage assessment scores.
+ const page=Math.max(1,Math.min(100000,parseInt(req.query.page,10)||1)),limit=Math.max(1,Math.min(50,parseInt(req.query.limit,10)||20));
+ const [users,scores]=await Promise.all([
+  User.find({role:'student'}).select('_id').lean(),
+  QuizAttempt.aggregate([{$match:{verificationStatus:'verified',evidenceMethod:'mcq-confidence-written-rubric',score:{$gte:0,$lte:100}}},{$group:{_id:'$studentId',average:{$avg:'$score'},count:{$sum:1}}}])
+ ]);
+ const all=rankStudents(users,scores,req.user._id),own=all.find(x=>x.self)||null;
+ const total=all.length,pages=Math.max(1,Math.ceil(total/limit)),current=Math.min(page,pages);
+ res.json({total,ranked:all.filter(r=>r.rank!==null).length,page:current,pages,entries:all.slice((current-1)*limit,current*limit),own,ownRank:own?.rank??null});
 }));
 const resourceRequests=new Map();
 router.get('/:id/lessons/:lessonId/recommendations',authenticate,guard(async(req,res)=>{
@@ -79,14 +81,14 @@ router.put('/:id/lessons/:lessonId/schedule',...student,guard(async(req,res)=>{
 }));
 router.post('/generate',authenticate,guard(async(req,res)=>{
  const topic=typeof req.body.topic==='string'?req.body.topic.trim():'';
- const {level='beginner',language='en',category='Other',count=5}=req.body;
- if(!topic||topic.length>100||!levels.includes(level)||!languages.includes(language)||!categories.includes(category)||![3,5,8].includes(count))return res.status(400).json({error:'Choose a topic, level, language and 3, 5 or 8 lessons.'});
+ const {level='beginner',language='en',category='Other'}=req.body;
+ if(!topic||topic.length>100||!levels.includes(level)||!languages.includes(language)||!categories.includes(category))return res.status(400).json({error:'Choose a topic, level, language and category.'});
  const id=String(req.user._id),now=Date.now();
  for(const [k,v] of last)if(now-v>60000)last.delete(k);
  if(pending.has(id)||now-(last.get(id)||0)<10000)return res.status(429).json({error:'Wait before generating another course.'});
  pending.add(id);last.set(id,now);
  try{
-  let lessons;try{lessons=await buildCourse({topic,level,language,count},generateContent);}catch(e){return res.status(503).json({error:e.status?e.message:'AI curriculum generation unavailable. Check Groq or Gemini access and retry.'});}
+  let lessons;try{lessons=await buildCourse({topic,level,language,category},generateContent);}catch(e){return res.status(503).json({error:e.status?e.message:'AI curriculum generation unavailable. Check Groq or Gemini access and retry.'});}
   const course=await Course.create({title:topic,topic,level,language,category,createdBy:req.user._id,published:req.user.role==='admin'&&req.body.published===true,lessons});
   const p=req.user.role==='student'?await Progress.create({studentId:req.user._id,courseId:course._id}):null;
   res.status(201).json({course:courseSummary(course,p)});

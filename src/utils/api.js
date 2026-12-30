@@ -134,7 +134,7 @@ class ApiClient {
         create: (data) => this.post('/api/quizzes', data),
         update: (id, data) => this.put(`/api/quizzes/${id}`, data),
         delete: (id) => this.delete(`/api/quizzes/${id}`),
-        generate: (topic, difficulty, count) => this.post('/api/quizzes/generate', { topic, difficulty, count }),
+        generate: (topic, difficulty) => this.post('/api/quizzes/generate', { topic, difficulty }),
         draft: (topic, difficulty) => this.post('/api/quizzes/draft', { topic, difficulty }),
         start: (id) => this.post(`/api/quizzes/${id}/start`, {}),
         submitInitial: (id, answers) => this.post(`/api/quizzes/session/${id}/initial`, { answers }),
@@ -145,11 +145,10 @@ class ApiClient {
     };
 
     courses = {
-        list: () => this.get('/api/courses'),
+        list: (enrolled=false) => this.get('/api/courses'+(enrolled?'?enrolled=true':'')),
         activity: () => this.get('/api/courses/activity'),
         pulse: () => this.post('/api/courses/activity/pulse', {}),
-        community: () => this.get('/api/courses/community'),
-        shareCommunity: sharing => this.put('/api/courses/community', {sharing}),
+        community: (page=1,limit=20) => this.get(`/api/courses/community?page=${page}&limit=${limit}`),
         schedule: (id, lessonId, date) => this.put(`/api/courses/${id}/lessons/${lessonId}/schedule`,{date}),
         recommendations: (id, lessonId) => this.get(`/api/courses/${id}/lessons/${lessonId}/recommendations`),
         generate: data => this.post('/api/courses/generate', data),
