@@ -34,3 +34,17 @@ test('Written rubric rejects malformed grades and requires both genuine prompt I
  const grade=parseWrittenGrades(JSON.stringify([{met:[true,false],feedback:'one criterion met'},{met:[true,false],feedback:'one criterion met'}]),answers);
  assert.equal(grade.score,50);
 });
+
+test('Course batches retry malformed responses and produce schema-valid resources for long regional topics',async()=>{
+ const Course=require('../models/Course.cjs');const mongoose=require('mongoose');
+ const topic='తెలుగు '.repeat(14).trim().slice(0,100);let n=0;
+ const generated=await buildCourse({topic,level:'beginner',language:'te',count:8},async prompt=>{
+  n++;if(n===1)return 'not json';
+  const data=JSON.parse(prompt.slice(prompt.indexOf('{'),prompt.indexOf('}. Return')+1));
+  return JSON.stringify(Array.from({length:data.batch},(_,i)=>({title:'పాఠం '+(i+data.startAt)+' '+('వివరణ '.repeat(14)),objective:'Learn the example',explanation:'Useful detailed example.'})));
+ },async()=>{throw Error('Network unavailable')});
+ assert.equal(generated.length,8);assert.equal(n,4);
+ const course=new Course({title:topic,topic,language:'te',level:'beginner',category:'Other',createdBy:new mongoose.Types.ObjectId(),lessons:generated});
+ await course.validate();
+ assert.ok(generated.every(l=>l.resources.every(r=>r.title.length<=200&&r.url.length<=2048)));
+});

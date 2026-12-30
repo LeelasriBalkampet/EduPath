@@ -59,9 +59,9 @@ export default function AILearningPlan({ quizId, onClose }) {
                     <div className="w-16 h-16 mx-auto mb-4 rounded-2xl gradient-accent flex items-center justify-center">
                         <Calendar className="w-8 h-8 text-white" />
                     </div>
-                    <h3 className="text-lg font-bold mb-2">AI Learning Plan</h3>
+                    <h3 className="text-lg font-bold mb-2">Personalized revision plan</h3>
                     <p className="text-muted-foreground text-sm mb-4">
-                        Generate a personalized learning plan based on your quiz results.
+                        Generate targeted revision activities based on your assessment results.
                     </p>
                     <div className="flex items-center justify-center gap-4 mx-auto max-w-sm mb-6">
                         <label className="text-sm font-medium">Plan Duration:</label>
@@ -84,7 +84,7 @@ export default function AILearningPlan({ quizId, onClose }) {
                         className="px-6 py-3 rounded-xl bg-primary text-primary-foreground font-medium hover:opacity-90 transition flex items-center gap-2 mx-auto"
                     >
                         <Sparkles className="w-4 h-4" />
-                        Generate Learning Plan
+                        Generate revision plan
                     </button>
                 </div>
             </div>

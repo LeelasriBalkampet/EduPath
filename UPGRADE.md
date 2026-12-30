@@ -1,3 +1,28 @@
+# EduPath — Learning Studio update (2.1.0)
+
+## Testing the new branch in the existing Git checkout
+
+Stop the running Vite and Node servers first, then run these commands from the EduPath repository (do not replace your private environment files):
+
+```powershell
+git status
+git switch update/academic-learning-2026-12-30
+git pull --ff-only
+```
+
+Restart the backend (`cd backend; npm start`) in one terminal and the frontend (`npm run dev`) from the root in another. Open `http://localhost:5000/` first: the running backend must report version **2.1.0**. If the frontend is still showing the old interface, open a fresh tab to the local Vite URL and hard-refresh. For local dev, ensure root `.env` uses `VITE_API_URL=http://localhost:5000`, if this variable is present. No dependency, database, or API-key migration is required.
+
+- A responsive student workspace now includes a dark navigation bar, enrolled course cards, completion meters, next lessons, actual (not invented) assessment history, a monthly activity calendar and learning streak.
+- Calendar dates use the student's local timezone and are derived from newly recorded lesson-completion events, persisted assessment attempts and the saved recent tutor questions. Older lesson completion dates cannot be recovered. Days with no recorded event are not proof of inactivity outside EduPath. The available history is bounded; no fictitious hours, attendance or leaderboard is inserted.
+- Course generation requests concise batches and retries invalid AI output. Resource labels and encoded fallback URLs respect MongoDB schema limits, even for large multilingual input. If live AI access is unavailable, generation reports an error; it does not invent a completed AI course.
+- The separate learning-path navigation has been removed. Course curriculum, actual completion and evidence-based revision are integrated; existing revision plans remain accessible from My Courses, and standalone low-score assessments can create a targeted revision plan.
+- Assessments have three distinct visible steps: initial questions with confidence ratings, new transfer questions, and written reasoning/application. Hidden server keys and rubric criteria are not released before finishing. Self-reported confidence does not affect marks. A conservative score is the minimum of the three evidence scores, not a validated cheating detector or proof of mastery.
+- Tutor voice starts in Automatic mode (matching browser voice or optional online Gemini speech); Online can also be selected explicitly. The selected tutor answer is sent to Gemini only when online playback is used. Generated audio has a manual play control so asynchronous autoplay restrictions do not block listening. Telugu/Hindi device voices depend on installation, and online playback requires the existing Gemini key with TTS access/quota. The Groq text-generation API alone does not enable Gemini speech. Backend `GEMINI_TTS_MODEL` remains optional.
+
+Live database and provider responses must still be tested with your own environment. Automated tests use controlled fixtures and do not send credentials; historical records are preserved. Do not merge into main until local acceptance testing succeeds.
+
+---
+
 # EduPath — Assessment and Resource Reliability Upgrade
 
 ## What changed

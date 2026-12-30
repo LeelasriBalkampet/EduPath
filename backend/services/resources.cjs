@@ -15,8 +15,15 @@ const catalogue = [
 ];
 const cache = new Map();
 const search = (topic, kind = 'video', activity = '') => {
-    const phrase = [topic, activity.slice(0, 120), kind === 'practice' ? 'practice problems exercises' : 'tutorial'].filter(Boolean).join(' ');
-    return { title: (kind === 'video' ? 'YouTube search: ' : 'Web search: ') + phrase,
+    let phrase = [String(topic).slice(0,100).toWellFormed(), String(activity).slice(0,85).toWellFormed(), kind === 'practice' ? 'practice problems exercises' : 'tutorial'].filter(Boolean).join(' ');
+    // The course resource schema bounds titles and URLs, including URL-encoded regional text.
+    const suffix = kind === 'practice' ? ' practice problems exercises' : ' tutorial';
+    if (phrase.length > 175 || encodeURIComponent(phrase).length > 1750) {
+        const words = Array.from(phrase);
+        while (words.length && (words.join('').length > 140 || encodeURIComponent(words.join('')).length > 1500)) words.pop();
+        phrase = words.join('').trim() + suffix;
+    }
+    return { title: ((kind === 'video' ? 'YouTube search: ' : 'Web search: ') + phrase).slice(0, 200),
         url: kind === 'video' ? 'https://www.youtube.com/results?search_query=' + encodeURIComponent(phrase)
             : 'https://www.google.com/search?q=' + encodeURIComponent(phrase),
         type: kind, sourceType: 'search', description: 'Search results, not an individually verified lesson.' };

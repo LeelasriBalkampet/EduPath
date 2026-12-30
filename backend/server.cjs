@@ -35,7 +35,8 @@ app.use((req, res, next) => {
 app.get('/', (req, res) => {
   res.json({
     message: 'EduPath Backend is running successfully',
-    version: '2.0.0',
+    version: '2.1.0',
+    features: ['course-tracker','learning-activity','written-assessment','speech-status'],
     database: 'MongoDB'
   });
 });

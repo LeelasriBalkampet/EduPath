@@ -4,12 +4,12 @@ import QuizAttempt from "./QuizAttempt";
 import api from "../../utils/api";
 import { TOPICS } from "../../data/topics";
 
-export default function QuizList() {
+export default function QuizList({initialTopic=""}) {
   const [session, setSession] = useState(null);
   const [quizzes, setQuizzes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [topic, setTopic] = useState(TOPICS[0]);
+  const [topic, setTopic] = useState(initialTopic||"");
   const [difficulty, setDifficulty] = useState("medium");
   const [count, setCount] = useState(5);
   const [busy, setBusy] = useState(false);
@@ -25,6 +25,7 @@ export default function QuizList() {
     setError("");
     try {
       const data = quizId ? await api.quizzes.start(quizId) : await api.quizzes.generate(topic, difficulty, count);
+      if(!data.session?.requiresWritten)throw new Error("The running backend has an older assessment API. Restart the updated backend before testing.");
       setSession(data.session);
     } catch (err) { setError(err.message || "Could not start quiz."); }
     finally { setBusy(false); }
@@ -40,10 +41,10 @@ export default function QuizList() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div><h2 className="text-2xl font-bold">Quizzes</h2><p className="text-muted-foreground">Assess your knowledge and verify your understanding.</p></div>
-      <section className="rounded-xl border p-5 bg-gradient-to-br from-primary/5 to-accent/5 space-y-4">
-        <h3 className="font-semibold text-lg flex items-center gap-2"><Sparkles className="w-5 h-5 text-primary" /> Generate an AI assessment</h3>
-        <p className="text-sm text-muted-foreground">Choose a topic. Your assessment includes confidence ratings, three fresh applied questions, and written reasoning and application before the score is saved.</p>
+      <div className="course-page-header"><div><h2>Assessment studio</h2><p>Show what you understand, not just which option you chose.</p></div></div>
+      <section className="assessment-create">
+        <h3 className="font-semibold text-lg flex items-center gap-2"><Sparkles className="w-5 h-5" /> Generate your assessment</h3>
+        <div className="assessment-flow"><div><b>1</b><strong>Concept check</strong><span>Choices + confidence</span></div><div><b>2</b><strong>Apply knowledge</strong><span>New scenarios</span></div><div><b>3</b><strong>Explain your answer</strong><span>Written reasoning + rubric</span></div></div>
         <div className="grid gap-3 md:grid-cols-3">
           <label className="text-sm font-medium">Topic
             <input list="edupath-topics" maxLength={100} value={topic} onChange={e => setTopic(e.target.value)} className="mt-1 w-full border rounded-lg px-3 py-2 bg-background" placeholder="e.g. Database joins" />
@@ -60,12 +61,12 @@ export default function QuizList() {
             </select>
           </label>
         </div>
-        <button disabled={busy || !topic.trim()} onClick={() => startQuiz()} className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground disabled:opacity-50">
+        <button disabled={busy || !topic.trim()} onClick={() => startQuiz()} className="studio-primary">
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} {busy ? "Preparing assessment…" : "Generate & start"}
         </button>
       </section>
       {error && <div role="alert" className="p-4 border border-destructive/30 bg-destructive/5 rounded-xl flex items-center gap-3"><AlertCircle className="w-5 h-5 text-destructive shrink-0" /><p className="text-sm">{error}</p></div>}
-      <h3 className="font-semibold text-lg">Question bank</h3>
+      <h3 className="font-semibold text-lg">Teacher-reviewed assessments</h3>
       {loading ? <p className="text-muted-foreground flex gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading quizzes…</p> :
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
           {quizzes.map(quiz => (

@@ -25,9 +25,13 @@ export default function StudentChat() {
   const [speechStatus, setSpeechStatus] = useState("");
   const [speechError, setSpeechError] = useState("");
   const [audioSrc, setAudioSrc] = useState("");
-  const [cloudVoice, setCloudVoice] = useState(false);
+  const [audioOwnerId,setAudioOwnerId]=useState(null);
+  const [voiceMode, setVoiceMode] = useState("auto");
+  const [speechConfigured,setSpeechConfigured]=useState(null);
   const [isListening, setIsListening] = useState(false);
   const [historyError, setHistoryError] = useState("");
+  const audioUrlRef=useRef("");
+  const audioPlayer=useRef(null);
   const messagePane = useRef(null);
   const recognitionRef = useRef(null);
   const sendInFlight = useRef(false);
@@ -53,7 +57,8 @@ export default function StudentChat() {
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; stopSpeaking(); stopListening(recognitionRef.current); };
+    api.chat.speechStatus().then(d=>{if(mounted.current)setSpeechConfigured(d.onlineSpeechConfigured);}).catch(()=>{});
+    return () => { mounted.current = false; stopSpeaking(); stopListening(recognitionRef.current); if(audioUrlRef.current)URL.revokeObjectURL(audioUrlRef.current); };
   }, []);
 
   async function handleSend(text = input) {
@@ -78,13 +83,19 @@ export default function StudentChat() {
 
   function handleSpeak(message) {
     stopSpeaking();
+    audioPlayer.current?.pause();
+    if(audioUrlRef.current)URL.revokeObjectURL(audioUrlRef.current);
+    audioUrlRef.current="";
     setAudioSrc("");
+    setAudioOwnerId(null);
     setSpeechError("");
     if (speakingId === message.id) { setSpeakingId(null); return; }
     setSpeakingId(message.id);
     setSpeechStatus("Preparing");
     speak(message.content, message.language || language, {
-      onlineSpeech: cloudVoice ? api.chat.speech : undefined,
+      onlineSpeech: voiceMode!=="device" ? api.chat.speech : undefined,
+      forceOnline:voiceMode==="online",
+      onAudioReady:url=>{if(!mounted.current){URL.revokeObjectURL(url);return;}audioUrlRef.current=url;setAudioOwnerId(message.id);setAudioSrc(url);},
       onStatus: setSpeechStatus,
       onEnd: () => setSpeakingId(null),
       onError: error => { setSpeechError(error.message); if (error.audioSrc) setAudioSrc(error.audioSrc); }
@@ -109,9 +120,8 @@ export default function StudentChat() {
           <span className="app-icon"><BookOpen size={19} /></span>
           <div><h2 className="font-semibold">AI Study Tutor</h2><p className="text-xs text-muted-foreground">Response language: {NAMES[language]}</p></div>
         </div>
-        <label className="text-xs flex gap-2 items-center cursor-pointer" title="If your device has no matching voice, send the selected answer to Gemini for speech generation.">
-          <input type="checkbox" checked={cloudVoice} onChange={e => setCloudVoice(e.target.checked)} className="accent-primary" />
-          Online voice fallback
+        <label className="text-xs flex gap-2 items-center" title="Automatic uses a matching device voice or Gemini. Online sends the selected answer to Gemini.">
+          Voice <select className="border rounded-lg p-2 bg-white" value={voiceMode} onChange={e=>setVoiceMode(e.target.value)}><option value="auto">Automatic</option><option value="device">Device only</option><option value="online">Online (Gemini)</option></select>
         </label>
       </div>
       <div ref={messagePane} className="tutor-messages" aria-live="polite">
@@ -136,6 +146,7 @@ export default function StudentChat() {
                 {speakingId === m.id ? <VolumeX size={15} /> : <Volume2 size={15} />}
                 {speakingId === m.id ? speechStatus + " · Stop" : "Listen"}
               </button>}
+              {audioSrc&&audioOwnerId===m.id&&<div className="mt-2"><p className="text-xs text-muted-foreground mb-1">Audio ready — press play to listen.</p><audio ref={audioPlayer} controls src={audioSrc} className="w-full" aria-label="Play generated speech"/></div>}
             </div>
             {m.role === "user" && <span className="tutor-avatar user-avatar"><User size={16} /></span>}
           </div>
@@ -144,8 +155,8 @@ export default function StudentChat() {
       </div>
       <div className="tutor-compose">
         {speechError && <p role="status" className="text-sm mb-2 text-destructive">{speechError}</p>}
-        {audioSrc && <audio controls src={audioSrc} className="w-full mb-2" />}
-        {cloudVoice && <p className="text-xs mb-2 text-muted-foreground">If a local voice is unavailable, the selected answer will be sent to Gemini. API access and quota are required.</p>}
+
+        {voiceMode!=="device"&&<p className="text-xs mb-2 text-muted-foreground">{speechConfigured===false?"Online voice needs your Gemini API key. A matching installed browser voice can still work.":"Listen may send only the selected answer to Gemini for read-aloud if a device voice is unavailable. Online playback requires model access and quota."}</p>}
         {isListening && <p className="text-xs mb-2 text-primary">Listening… speak now.</p>}
         <form className="flex items-center gap-2" onSubmit={e => { e.preventDefault(); handleSend(); }}>
           <button type="button" className={`tutor-control ${isListening ? "text-destructive" : ""}`} onClick={handleMic} title={isListening ? "Stop microphone" : "Speak your question"} aria-label={isListening ? "Stop microphone" : "Speak your question"}>{isListening ? <MicOff size={19} /> : <Mic size={19} />}</button>

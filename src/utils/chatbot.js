@@ -62,14 +62,14 @@ function waitForVoice(synth, language, signal) {
     function changed() {
       if (selectVoice(synth.getVoices(), language)) finish();
     }
-    if (signal.aborted || selectVoice(synth.getVoices(), language) || synth.getVoices().length) return finish();
+    if (signal.aborted || selectVoice(synth.getVoices(), language)) return finish();
     synth.addEventListener?.("voiceschanged", changed);
     signal.addEventListener("abort", finish, { once: true });
-    timer = setTimeout(finish, 1200);
+    timer = setTimeout(finish, 2000);
   });
 }
 
-export async function speak(text, preferredLanguage, { onEnd, onError, onlineSpeech, onStatus } = {}) {
+export async function speak(text, preferredLanguage, { onEnd, onError, onlineSpeech, onStatus, forceOnline = false, onAudioReady } = {}) {
   stopSpeaking();
   const controller = new AbortController();
   active = controller;
@@ -80,7 +80,7 @@ export async function speak(text, preferredLanguage, { onEnd, onError, onlineSpe
   try {
     if (!clean) throw new Error("There is no text to read.");
     let nativeWorked = false;
-    if (synth && window.SpeechSynthesisUtterance) {
+    if (!forceOnline && synth && window.SpeechSynthesisUtterance) {
       const voice = await waitForVoice(synth, language, signal);
       if (signal.aborted) return;
       if (voice) {
@@ -117,11 +117,16 @@ export async function speak(text, preferredLanguage, { onEnd, onError, onlineSpe
       const result = await onlineSpeech(clean, language, signal);
       if (signal.aborted) return;
       if (result.mimeType !== "audio/wav" || !result.audioBase64) throw new Error("Speech audio was unavailable.");
-      const audio = new Audio("data:audio/wav;base64," + result.audioBase64);
+      const bytes = Uint8Array.from(atob(result.audioBase64), c => c.charCodeAt(0));
+      const objectUrl=URL.createObjectURL(new Blob([bytes],{type:"audio/wav"}));
+      const audio = new Audio(objectUrl);
+      // Browsers can block autoplay after an async network request. Present an explicit
+      // player instead of relying on gesture state that has already expired.
+      if(onAudioReady){onAudioReady(objectUrl);onStatus?.("Audio ready");return;}
       await new Promise((resolve, reject) => {
-        const cancel = () => { audio.pause(); audio.removeAttribute("src"); audio.load(); resolve(); };
+        const cancel = () => { audio.pause(); audio.removeAttribute("src"); audio.load(); if(!onAudioReady)URL.revokeObjectURL(objectUrl);resolve(); };
         signal.addEventListener("abort", cancel, { once: true });
-        audio.onended = () => { signal.removeEventListener("abort", cancel); resolve(); };
+        audio.onended = () => { signal.removeEventListener("abort", cancel);if(!onAudioReady)URL.revokeObjectURL(objectUrl);resolve(); };
         audio.onerror = () => { signal.removeEventListener("abort", cancel); reject(new Error("Audio could not play.")); };
         audio.play().then(() => onStatus?.("Speaking")).catch(() => {
           signal.removeEventListener("abort", cancel);

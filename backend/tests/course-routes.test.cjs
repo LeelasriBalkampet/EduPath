@@ -11,14 +11,19 @@ const docs=[make(courseId,admin,true),make(privateId,other,false)];
 for(const doc of docs)doc.save=async()=>doc;
 function match(c,f){return (!f._id||String(f._id)===String(c._id))&&(!f.$or||f.$or.some(x=>x.published===true&&c.published===true||x.createdBy&&String(x.createdBy)===String(c.createdBy)));}
 const storedProgress=[];
-function progressMatch(p,f){return String(p.studentId)===String(f.studentId)&&(f.courseId.$in?f.courseId.$in.some(i=>String(i)===String(p.courseId)):String(f.courseId)===String(p.courseId));}
-mock('../models/Course.cjs',{find:f=>({sort(){return this},limit(){return Promise.resolve(docs.filter(c=>match(c,f)))}}),findOne:async f=>docs.find(c=>match(c,f))});
-mock('../models/CourseProgress.cjs',{find:async f=>storedProgress.filter(p=>progressMatch(p,f)),findOneAndUpdate:async(f,update,opts)=>{
+function progressMatch(p,f){return String(p.studentId)===String(f.studentId)&&(!f.courseId||(f.courseId.$in?f.courseId.$in.some(i=>String(i)===String(p.courseId)):String(f.courseId)===String(p.courseId)))&&(!f.completedLessonIds?.$ne||!p.completedLessonIds.map(String).includes(String(f.completedLessonIds.$ne)));}
+mock('../models/Course.cjs',{find:f=>({sort(){return this},limit(){return Promise.resolve(docs.filter(c=>match(c,f)))}}),findOne:async f=>docs.find(c=>match(c,f)),create:async data=>{const c=new courseModel(data);await c.validate();docs.push(c);return c;}});
+function query(value){return {select(){return this},sort(){return this},limit(){return this},lean(){return Promise.resolve(value)},then(resolve,reject){return Promise.resolve(value).then(resolve,reject)}}}
+mock('../models/CourseProgress.cjs',{find:f=>query(storedProgress.filter(p=>progressMatch(p,f))),findOne:async f=>storedProgress.find(p=>progressMatch(p,f)),create:async data=>{const p={...data,completedLessonIds:[],lessonHistory:[],evidence:{}};storedProgress.push(p);return p;},findOneAndUpdate:async(f,update,opts)=>{
  let p=storedProgress.find(p=>progressMatch(p,f));
- if(!p&&opts.upsert){p={studentId:f.studentId,courseId:f.courseId,completedLessonIds:[],evidence:{}};storedProgress.push(p);}
+ if(!p&&opts.upsert){p={studentId:f.studentId,courseId:f.courseId,completedLessonIds:[],lessonHistory:[],evidence:{}};storedProgress.push(p);}
  if(p&&update.$addToSet&&!p.completedLessonIds.map(String).includes(String(update.$addToSet.completedLessonIds)))p.completedLessonIds.push(update.$addToSet.completedLessonIds);
+ if(p&&update.$push?.lessonHistory)p.lessonHistory.push(...update.$push.lessonHistory.$each);
  if(p&&update.$pull)p.completedLessonIds=p.completedLessonIds.filter(x=>String(x)!==String(update.$pull.completedLessonIds));return p;
 }});
+mock('../models/QuizAttempt.cjs',{find:()=>query([])});
+mock('../models/ChatHistory.cjs',{findOne:()=>query(null)});
+mock('../services/aiService.cjs',{generateContent:async prompt=>{const data=JSON.parse(prompt.slice(prompt.indexOf('{'),prompt.indexOf('}. Return')+1));return JSON.stringify(Array.from({length:data.batch},(_,i)=>({title:'Lesson '+(data.startAt+i)+' '+('Study '.repeat(16)).trim(),objective:'Explore this idea',explanation:'A concise worked example of this idea.'})));}});
 mock('../middleware/auth.cjs',{authenticate:(req,res,next)=>{const who=req.headers.authorization; if(!who)return res.sendStatus(401);req.user={_id:who==='admin'?admin:who==='other'?other:student,role:who==='admin'?'admin':'student'};next();},requireRole:(...roles)=>(req,res,next)=>roles.includes(req.user.role)?next():res.sendStatus(403)});
 const app=express();app.use(express.json());app.use('/courses',require('../routes/courses.cjs'));
 test('Course HTTP: private access, enrolment, completion, admin-only resource editing',async t=>{
@@ -30,6 +35,12 @@ test('Course HTTP: private access, enrolment, completion, admin-only resource ed
  assert.equal((await call('/'+courseId+'/lessons/'+lessonId+'/completion','PUT','student',{completed:true})).status,409);
  assert.equal((await call('/'+courseId+'/enroll','POST','student',{})).data.course.enrolled,true);
  const completed=await call('/'+courseId+'/lessons/'+lessonId+'/completion','PUT','student',{completed:true});assert.equal(completed.data.course.progressPercent,33);assert.equal(completed.data.course.evidencePercent,null);
+ const repeated=await call('/'+courseId+'/lessons/'+lessonId+'/completion','PUT','student',{completed:true});assert.equal(repeated.status,200);
+ const activity=await call('/activity');assert.equal(activity.status,200);assert.equal(activity.data.events.filter(e=>e.type==='lesson').length,1);
+ assert.equal((await call('/activity','GET','other')).data.events.length,0);
+ assert.equal((await call('/activity','GET','admin')).status,403);
+ const generated=await call('/generate','POST','student',{topic:'Learning '+('a'.repeat(90)),category:'Other',language:'en',level:'beginner',count:5});
+ assert.equal(generated.status,201,JSON.stringify(generated.data));assert.equal(generated.data.course.lessons.length,5);assert.equal(generated.data.course.enrolled,true);
  const url='/'+courseId+'/lessons/'+lessonId+'/resources';
  assert.equal((await call(url,'POST','student',{title:'X',url:'https://example.org',type:'article'})).status,403);
  assert.equal((await call(url,'POST','admin',{title:'X',url:'javascript:alert(1)',type:'article'})).status,400);

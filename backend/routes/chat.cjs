@@ -5,6 +5,7 @@ const { validationRules, validate } = require('../middleware/validation.cjs');
 
 const router = express.Router();
 const speechRequests = new Map();
+router.get('/speech/status',authenticate,(req,res)=>res.json({onlineSpeechConfigured:!!process.env.GEMINI_API_KEY}));
 router.post('/speech', authenticate, async (req, res) => {
     const { text, language } = req.body || {};
     if (typeof text !== 'string' || !text.trim() || text.length > 4000 || !['en', 'hi', 'te'].includes(language)) {
@@ -20,7 +21,7 @@ router.post('/speech', authenticate, async (req, res) => {
     try {
         const { generateSpeech } = require('../services/speech.cjs');
         res.set('Cache-Control', 'no-store');
-        res.json(await generateSpeech(text.trim()));
+        res.json(await generateSpeech(text.trim(),fetch,language));
     } catch (err) {
         res.status(err.status || 502).json({ error: err.status ? err.message : 'Online speech could not be generated. Try again or enable a browser voice.' });
     }
