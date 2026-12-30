@@ -22,8 +22,8 @@ mock('../models/CourseProgress.cjs',{find:f=>query(storedProgress.filter(p=>prog
  if(p&&update.$pull)p.completedLessonIds=p.completedLessonIds.filter(x=>String(x)!==String(update.$pull.completedLessonIds));
  if(p&&update.$set)for(const [k,v] of Object.entries(update.$set)){if(k.startsWith("schedule.")){p.schedule||={};p.schedule[k.slice(9)]=v;}}if(p&&update.$unset)for(const k of Object.keys(update.$unset))if(k.startsWith("schedule.")&&p.schedule)delete p.schedule[k.slice(9)];return p;
 }});
-mock('../models/QuizAttempt.cjs',{find:()=>query([]),aggregate:async()=>[{_id:student,average:80,count:2}]});
-mock('../models/User.cjs',{find:f=>{assert.equal(f.role,'student');return query([{_id:student},{_id:other}]);}});
+mock('../models/QuizAttempt.cjs',{find:()=>query([]),aggregate:async pipeline=>{assert.ok(!('verificationStatus' in pipeline[0].$match));return [{_id:{studentId:student,topic:'sql'},average:80,count:2,verified:1}];}});
+mock('../models/User.cjs',{find:f=>{assert.equal(f.role,'student');return query([{_id:student,name:'Student One'},{_id:other,name:'Student Two'}]);}});
 mock('../models/ChatHistory.cjs',{findOne:()=>query(null)});
 const study=[];
 mock('../models/StudyDay.cjs',{find:f=>query(study.filter(d=>String(d.studentId)===String(f.studentId))),updateOne:async(f,u)=>{const d=study.find(d=>String(d.studentId)===String(f.studentId)&&d.day===f.day);if(d)throw Object.assign(Error('duplicate'),{code:11000});study.push({...u.$setOnInsert,seconds:u.$inc.seconds,lastPulseAt:u.$set.lastPulseAt});}});
@@ -43,7 +43,7 @@ test('Course HTTP: private access, enrolment, completion, admin-only resource ed
  const planned=await call('/'+courseId+'/lessons/'+lessonId+'/schedule','PUT','student',{date:'2027-01-10'});assert.equal(planned.data.course.schedule[String(lessonId)],'2027-01-10');
  assert.equal((await call('/activity/pulse','POST','student',{})).status,200);assert.equal((await call('/activity/pulse','POST','student',{})).status,200);assert.equal((await call('/activity/pulse','POST','admin',{})).status,403);
  const saved=await call('?enrolled=true');assert.equal(saved.data.courses.length,1);assert.equal(saved.data.courses[0].schedule[String(lessonId)],'2027-01-10');
- const board=await call('/community?limit=1');assert.equal(board.data.total,2);assert.equal(board.data.entries[0].score,80);assert.equal(board.data.ownRank,1);assert.equal((await call('/community?limit=1&page=2')).data.entries[0].rank,null);assert.equal((await call('/community','GET','admin')).status,403);
+ const board=await call('/community?limit=1');assert.equal(board.data.total,2);assert.equal(board.data.entries[0].score,80);assert.equal(board.data.ownRank,1);assert.equal(board.data.entries[0].name,'Student One');assert.equal(board.data.entries[0].legacyAttempts,1);assert.equal(board.data.entries[0].verifiedAttempts,1);assert.equal((await call('/community?limit=1&page=2')).data.entries[0].rank,null);assert.equal((await call('/community','GET','admin')).status,403);
  const activity=await call('/activity');assert.equal(activity.data.totalSeconds,30);assert.equal(activity.status,200);assert.equal(activity.data.events.filter(e=>e.type==='lesson').length,1);
  assert.equal((await call('/activity','GET','other')).data.events.length,0);
  assert.equal((await call('/activity','GET','admin')).status,403);

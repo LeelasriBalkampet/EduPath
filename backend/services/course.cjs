@@ -1,5 +1,5 @@
 const { resourcesFor, search, safeHttps } = require('./resources.cjs');
-const {curatedResources, resourceLanguage, isRelevantResource}=require('./discovery.cjs');
+const {curatedResources, resourceLanguage, isRelevantResource, searchResources}=require('./discovery.cjs');
 const levels = ['beginner','intermediate','advanced'];
 const languages = ['en','hi','te'];
 const categories = ['Computing','Mathematics','Science','Business','Languages','Other'];
@@ -68,7 +68,7 @@ function courseSummary(course, progress) {
   const schedule = progress?.schedule instanceof Map ? Object.fromEntries(progress.schedule) : progress?.schedule || {};
   const results = c.lessons.map(l=>evidence[String(l._id)]).filter(Boolean);
   const completed = c.lessons.filter(l=>ids.has(String(l._id))).length;
-  const lessons=c.lessons.map(l=>({...l, recommendedResources:curatedResources(c.topic,l.title,c.language||'en'),
+  const lessons=c.lessons.map(l=>({...l, recommendedResources:curatedResources(c.topic,l.title,c.language||'en'), searchResources:searchResources(c.topic,l.title,c.language||'en'),
     resources:(l.resources||[]).map(r=>({...r,language:resourceLanguage(r),topicMatch:r.sourceType==='manual'||isRelevantResource(r,c.topic,l.title)}))}));
   return { ...c, lessons, enrolled:!!progress, completedLessonIds:[...ids], evidence, schedule, completed,
     progressPercent: Math.round(100*completed/c.lessons.length),

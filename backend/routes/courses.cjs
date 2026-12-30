@@ -51,25 +51,24 @@ router.post('/activity/pulse',...student,guard(async(req,res)=>{
  res.json({ok:true});
 }));
 router.get('/community',...student,guard(async(req,res)=>{
- // Rank by average completed, server-verified three-stage assessment scores.
+ // Include all stored completed attempts, with counts by evidence type.
  const page=Math.max(1,Math.min(100000,parseInt(req.query.page,10)||1)),limit=Math.max(1,Math.min(50,parseInt(req.query.limit,10)||20));
  const [users,scores]=await Promise.all([
-  User.find({role:'student'}).select('_id').lean(),
-  QuizAttempt.aggregate([{$match:{verificationStatus:'verified',evidenceMethod:'mcq-confidence-written-rubric',score:{$gte:0,$lte:100}}},{$group:{_id:'$studentId',average:{$avg:'$score'},count:{$sum:1}}}])
+  User.find({role:'student'}).select('_id name topicScores.topic topicScores.averageScore topicScores.totalAttempts').lean(),
+  QuizAttempt.aggregate([{$match:{score:{$type:'number',$gte:0,$lte:100}}},{$group:{_id:{studentId:'$studentId',topic:{$toLower:{$trim:{input:{$ifNull:['$topic','']}}}}},average:{$avg:'$score'},count:{$sum:1},verified:{$sum:{$cond:[{$and:[{$eq:['$verificationStatus','verified']},{$eq:['$evidenceMethod','mcq-confidence-written-rubric']}]},1,0]}}}}])
  ]);
  const all=rankStudents(users,scores,req.user._id),own=all.find(x=>x.self)||null;
  const total=all.length,pages=Math.max(1,Math.ceil(total/limit)),current=Math.min(page,pages);
  res.json({total,ranked:all.filter(r=>r.rank!==null).length,page:current,pages,entries:all.slice((current-1)*limit,current*limit),own,ownRank:own?.rank??null});
 }));
-const resourceRequests=new Map();
+const resourceRequests=new Map(),resourceInflight=new Map();
 router.get('/:id/lessons/:lessonId/recommendations',authenticate,guard(async(req,res)=>{
  const c=await load(req,res);if(!c)return;const l=lesson(c,req,res);if(!l)return;
- const now=Date.now(),key=String(req.user._id);
+ const now=Date.now(),owner=String(req.user._id),key=owner+':'+String(l._id);
  for(const [k,t] of resourceRequests)if(now-t>60000)resourceRequests.delete(k);
- if(now-(resourceRequests.get(key)||0)<12000)return res.status(429).json({error:'Wait a moment before searching again.'});
- resourceRequests.set(key,now);
- const resources=await recommendResources(c.topic,l.title,c.language);
- res.json({resources});
+ if(now-(resourceRequests.get(key)||0)<6000|| (resourceInflight.get(owner)||0)>=3)return res.json({resources:[],retry:true});
+ resourceRequests.set(key,now);resourceInflight.set(owner,(resourceInflight.get(owner)||0)+1);
+ try{const resources=await recommendResources(c.topic,l.title,c.language);res.json({resources});}finally{const count=(resourceInflight.get(owner)||1)-1;if(count)resourceInflight.set(owner,count);else resourceInflight.delete(owner);}
 }));
 router.put('/:id/lessons/:lessonId/schedule',...student,guard(async(req,res)=>{
  const c=await load(req,res);if(!c)return;const l=lesson(c,req,res);if(!l)return;

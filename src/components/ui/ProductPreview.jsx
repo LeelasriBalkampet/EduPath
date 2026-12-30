@@ -4,7 +4,7 @@ const slides=[
  {file:"dashboard.webp",title:"Learning dashboard",description:"Progress, assessment results and your study calendar."},
  {file:"courses.webp",title:"Course library",description:"Explore subjects and continue your active courses."},
  {file:"assessment.webp",title:"Assessment studio",description:"Concept checks, application questions and written explanations."},
- {file:"community.webp",title:"Student leaderboard",description:"Compare recorded verified assessment scores."},
+ {file:"community.webp",title:"Student leaderboard",description:"Compare recorded quiz and assessment scores."},
  {file:"tutor.webp",title:"AI tutor",description:"Ask questions and study in your preferred language."}
 ];
 export default function ProductPreview(){
