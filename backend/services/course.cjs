@@ -1,5 +1,5 @@
 const { resourcesFor, search, safeHttps } = require('./resources.cjs');
-const {curatedResources, resourceLanguage, isRelevantResource, searchResources}=require('./discovery.cjs');
+const {lessonResources, overviewResources, resourceLanguage, isLessonResource, searchResources, resourceKey}=require('./discovery.cjs');
 const levels = ['beginner','intermediate','advanced'];
 const languages = ['en','hi','te'];
 const categories = ['Computing','Mathematics','Science','Business','Languages','Other'];
@@ -49,14 +49,16 @@ async function buildCourse({ topic, level, language, category, count }, generate
     }
     curriculum.push(...parsed);
   }
-  let base = [];
-  if(language==='en')try { base = await readResources(topic); } catch {}
-  return curriculum.map(l => {
-    const direct=[...curatedResources(topic,l.title,language),...base.filter(r=>r.sourceType==='checked'&&language==='en'&&isRelevantResource(r,topic,l.title))].filter((r,i,ary)=>ary.findIndex(x=>x.url===r.url)===i).slice(0,3);
-    // Do not save generic result-page URLs; unknown topics can use the lesson's direct lookup.
+  // Each automatic chapter URL is allocated to only one lesson.
+  const used=new Set(overviewResources(topic,language).map(r=>resourceKey(r.url)));
+  return curriculum.map(l=>{
+    const direct=lessonResources(topic,l.title,language).filter(r=>{
+      const key=resourceKey(r.url);if(used.has(key))return false;used.add(key);return true;
+    });
     return {...l,resources:direct};
   });
 }
+
 function manualResource(body) {
   if (!body || !bounded(body.title,200) || typeof body.url!=='string' || body.url.length>2048 || !safeHttps(body.url) || !['article','video','practice','pdf'].includes(body.type) || (body.description && !bounded(body.description,500))) throw Object.assign(Error('Provide a title, valid HTTPS link and resource type.'),{status:400});
   return {title:body.title.trim(),url:body.url.trim(),type:body.type,sourceType:'manual',description:(body.description||'').trim(),language:['en','hi','te','unknown'].includes(body.language)?body.language:'unknown'};
@@ -68,9 +70,24 @@ function courseSummary(course, progress) {
   const schedule = progress?.schedule instanceof Map ? Object.fromEntries(progress.schedule) : progress?.schedule || {};
   const results = c.lessons.map(l=>evidence[String(l._id)]).filter(Boolean);
   const completed = c.lessons.filter(l=>ids.has(String(l._id))).length;
-  const lessons=c.lessons.map(l=>({...l, recommendedResources:curatedResources(c.topic,l.title,c.language||'en'), searchResources:searchResources(c.topic,l.title,c.language||'en'),
-    resources:(l.resources||[]).map(r=>({...r,language:resourceLanguage(r),topicMatch:r.sourceType==='manual'||isRelevantResource(r,c.topic,l.title)}))}));
-  return { ...c, lessons, enrolled:!!progress, completedLessonIds:[...ids], evidence, schedule, completed,
+  const courseResources=overviewResources(c.topic,c.language||'en');
+  const used=new Set(courseResources.map(r=>resourceKey(r.url)));
+  // Manual additions are preserved. Reserve their URLs so no automatic recommendation
+  // duplicates them in another lesson.
+  for(const l of c.lessons)for(const r of l.resources||[])if(r.sourceType==='manual')used.add(resourceKey(r.url));
+  const lessons=c.lessons.map(l=>{
+    const accepted=new Set(),saved=(l.resources||[]).map(r=>{
+      const key=resourceKey(r.url),manual=r.sourceType==='manual';
+      const topicMatch=manual||(!used.has(key)&&isLessonResource(r,c.topic,l.title));
+      if(topicMatch&&!manual){used.add(key);accepted.add(key);}
+      return {...r,language:resourceLanguage(r),topicMatch};
+    });
+    const recommendedResources=lessonResources(c.topic,l.title,c.language||'en').filter(r=>{
+      const key=resourceKey(r.url);if(used.has(key)||accepted.has(key))return false;used.add(key);return true;
+    });
+    return {...l,resources:saved,recommendedResources,searchResources:searchResources(c.topic,l.title,c.language||'en')};
+  });
+  return { ...c, lessons, courseResources, enrolled:!!progress, completedLessonIds:[...ids], evidence, schedule, completed,
     progressPercent: Math.round(100*completed/c.lessons.length),
     assessedLessons:results.length,
     evidencePercent: results.length ? Math.round(results.reduce((sum,r)=>sum+r.score,0)/results.length) : null

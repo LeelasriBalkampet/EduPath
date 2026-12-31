@@ -6,7 +6,7 @@ const QuizAttempt=require('../models/QuizAttempt.cjs');
 const ChatHistory=require('../models/ChatHistory.cjs');
 const StudyDay=require('../models/StudyDay.cjs');
 const User=require('../models/User.cjs');
-const {recommendResources}=require('../services/discovery.cjs');
+const {recommendResources,resourceKey}=require('../services/discovery.cjs');
 const {rankStudents}=require('../services/leaderboard.cjs');
 const {authenticate,requireRole}=require('../middleware/auth.cjs');
 const {buildCourse,manualResource,courseSummary,levels,languages,categories}=require('../services/course.cjs');
@@ -68,7 +68,26 @@ router.get('/:id/lessons/:lessonId/recommendations',authenticate,guard(async(req
  for(const [k,t] of resourceRequests)if(now-t>60000)resourceRequests.delete(k);
  if(now-(resourceRequests.get(key)||0)<6000|| (resourceInflight.get(owner)||0)>=3)return res.json({resources:[],retry:true});
  resourceRequests.set(key,now);resourceInflight.set(owner,(resourceInflight.get(owner)||0)+1);
- try{const resources=await recommendResources(c.topic,l.title,c.language);res.json({resources});}finally{const count=(resourceInflight.get(owner)||1)-1;if(count)resourceInflight.set(owner,count);else resourceInflight.delete(owner);}
+ try{
+  const summary=courseSummary(c,null),blocked=new Set((summary.courseResources||[]).map(r=>resourceKey(r.url)));
+  for(const other of summary.lessons)if(String(other._id)!==String(l._id)){
+   for(const r of [...other.resources.filter(r=>r.topicMatch!==false),...other.recommendedResources])blocked.add(resourceKey(r.url));
+  }
+  const existing=new Set((l.resources||[]).map(r=>resourceKey(r.url)));
+  const resources=(await recommendResources(c.topic,l.title,c.language)).filter(r=>!blocked.has(resourceKey(r.url)));
+  // Cache automatically checked references on the lesson, without replacing admin links.
+  // The condition prevents a new URL from being written into two lessons concurrently.
+  const accepted=[];
+  for(const r of resources){
+   if(existing.has(resourceKey(r.url))||r.sourceType==='curated'){accepted.push(r);continue;}
+   if(typeof Course.updateOne!=='function') {accepted.push(r);continue;}
+   try{
+    const saved=await Course.updateOne({_id:c._id,...filter(req.user),'lessons.resources.url':{$ne:r.url},lessons:{$elemMatch:{_id:l._id,'resources.19':{$exists:false}}}},{$push:{'lessons.$[target].resources':r},$inc:{__v:1}},{arrayFilters:[{'target._id':l._id}],runValidators:true});
+    if(saved.modifiedCount)accepted.push(r);
+   }catch{/* Leave existing records untouched if the cache could not be saved. */}
+  }
+  res.json({resources:accepted});
+ }finally{const count=(resourceInflight.get(owner)||1)-1;if(count)resourceInflight.set(owner,count);else resourceInflight.delete(owner);}
 }));
 router.put('/:id/lessons/:lessonId/schedule',...student,guard(async(req,res)=>{
  const c=await load(req,res);if(!c)return;const l=lesson(c,req,res);if(!l)return;

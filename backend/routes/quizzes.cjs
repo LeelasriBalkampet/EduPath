@@ -92,7 +92,7 @@ router.post('/generate', ...student, async (req, res) => {
     try {
         const questions = await aiGuard(req.user._id, async () => {
             try { return await generateQuizQuestions(topic, difficulty, count); }
-            catch { const e = new Error('AI quiz generation is unavailable. Retry or use an existing quiz.'); e.status = 503; throw e; }
+            catch (err) { console.warn('Quiz generation did not return a complete validated set:', err.name); const e = new Error('Could not generate a complete assessment. Check AI provider availability or quota, then retry. No incomplete quiz was saved.'); e.status = 503; throw e; }
         });
         const quiz = await Quiz.create({ title: topic + ' — AI assessment', topic, difficulty, questions, source: 'ai', createdBy: req.user._id });
         const session = await startSession(quiz, req.user._id);
