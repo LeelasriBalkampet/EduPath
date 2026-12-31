@@ -21,3 +21,10 @@ test("saved profile scores are used, recent assessment history fills missing top
 test("unassessed topics do not appear as weaknesses and invalid scores never become zero",()=>{
   assert.deepEqual(topicInsights([{topic:"No exams",averageScore:0,totalAttempts:0}],[{type:"tutor",topic:"Data structures",score:0},{type:"assessment",topic:"Bad",score:-1}]),[]);
 });
+
+test("server evidence gate overrides a high topic average",()=>{
+  const [row]=topicInsights([{topic:"SQL",averageScore:85,totalAttempts:2,strength:"average",latestWrittenScore:25,latestApplicationScore:100}],[]);
+  assert.equal(row.strength,"average");
+  const [history]=topicInsights([],[{type:"assessment",topic:"SQL",score:85,learningScoreMethod:"weighted-30-30-40-v1",writtenScore:25,verificationScore:100,at:"2026-12-31"}]);
+  assert.equal(history.strength,"average");
+});

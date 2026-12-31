@@ -54,23 +54,24 @@ export default function QuizAttempt({ session, onComplete }) {
     } finally { setBusy(false); }
   }
 
+  const resultStrength=result?.topicScore?.strength??result?.strength??topicStrength(result?.score??0);
   if (result) return <div className="max-w-2xl mx-auto space-y-6 animate-scale-in">
     <div className="rounded-xl border p-7 text-center space-y-4">
       <div className="w-16 h-16 rounded-full gradient-primary mx-auto flex items-center justify-center"><Target className="w-8 h-8 text-primary-foreground" /></div>
       <h2 className="text-2xl font-bold">{result.practiceOnly ? "Practice completed" : "Assessment completed"}</h2>
       <p className="text-muted-foreground">{currentSession.title}</p>
       <div className="grid grid-cols-2 gap-3 text-left">
-        <div className="rounded-lg bg-muted p-3"><p className="text-sm text-muted-foreground">Initial quiz</p><p className="text-2xl font-bold">{result.initialScore}%</p></div>
-        {!result.practiceOnly && <div className="rounded-lg bg-muted p-3"><p className="text-sm text-muted-foreground">Follow-up quiz</p><p className="text-2xl font-bold">{result.verificationScore}%</p></div>}
+        <div className="rounded-lg bg-muted p-3"><p className="text-sm text-muted-foreground">Concept check{result.learningScoreMethod==="weighted-30-30-40-v1"?" (30%)":""}</p><p className="text-2xl font-bold">{result.initialScore}%</p></div>
+        {!result.practiceOnly && <div className="rounded-lg bg-muted p-3"><p className="text-sm text-muted-foreground">Application{result.learningScoreMethod==="weighted-30-30-40-v1"?" (30%)":""}</p><p className="text-2xl font-bold">{result.verificationScore}%</p></div>}
       </div>
-      {result.writtenScore!==undefined&&<div className="rounded-lg bg-muted p-3 text-left"><p className="text-sm text-muted-foreground">Written reasoning & application (AI rubric)</p><p className="text-2xl font-bold">{result.writtenScore}%</p></div>}
+      {result.writtenScore!==undefined&&<div className="rounded-lg bg-muted p-3 text-left"><p className="text-sm text-muted-foreground">Written reasoning (40% · AI rubric)</p><p className="text-2xl font-bold">{result.writtenScore}%</p></div>}
       {result.confidenceProfile&&<div className="rounded-lg border p-3 text-left text-sm"><h3 className="font-semibold mb-2">Confidence and correctness</h3><p>Correct, confident: {result.confidenceProfile.correctConfident} · Correct, uncertain: {result.confidenceProfile.correctUncertain}</p><p>Incorrect, confident: {result.confidenceProfile.incorrectConfident} · Incorrect, uncertain: {result.confidenceProfile.incorrectUncertain}</p><p className="text-muted-foreground">Self-reported guesses: {result.confidenceProfile.guessed}. Confidence is not penalized.</p></div>}
       {!result.practiceOnly ? <>
-        <div><p className="text-sm text-muted-foreground">Conservative learning score</p><p className="text-5xl font-bold">{result.score}%</p></div>
-        <section className={"result-topic-insight topic-"+topicStrength(result.topicScore?.averageScore??result.score)}>
-          <Target size={20}/><div><strong>{STRENGTH_LABELS[topicStrength(result.topicScore?.averageScore??result.score)]} {topicStrength(result.topicScore?.averageScore??result.score)==="weak"?"topic detected":"topic"}</strong><p>{currentSession.topic} · {result.topicScore ? result.topicScore.averageScore+"% topic average across "+result.topicScore.totalAttempts+" recorded attempt"+(result.topicScore.totalAttempts===1?"":"s") : result.score+"% on this assessment"}</p><small>See Weak topics on your dashboard for targeted practice.</small></div>
+        <div><p className="text-sm text-muted-foreground">{result.learningScoreMethod==="weighted-30-30-40-v1"?"Overall learning score":"Earlier assessment score"}</p><p className="text-5xl font-bold">{result.score}%</p></div>
+        <section className={"result-topic-insight topic-"+resultStrength}>
+          <Target size={20}/><div><strong>{STRENGTH_LABELS[resultStrength]} {resultStrength==="weak"?"topic detected":"topic"}</strong><p>{currentSession.topic} · {result.topicScore ? result.topicScore.averageScore+"% topic average across "+result.topicScore.totalAttempts+" recorded attempt"+(result.topicScore.totalAttempts===1?"":"s") : result.score+"% on this assessment"}</p><small>{result.topicScore?.evidenceNote||"See Weak topics on your dashboard for targeted practice."}</small></div>
         </section>
-        <p className="text-sm text-muted-foreground">The lowest available assessment score guides your learning path. This is additional evidence of understanding, not proof of mastery or a cheating detector.</p>
+        <p className="text-sm text-muted-foreground">{result.learningScoreMethod==="weighted-30-30-40-v1"?"Overall score = 30% concept check + 30% application + 40% written reasoning. To classify a topic as strong, the topic average must reach 70% and the latest application and written scores must each reach 50%.":"Earlier assessment result for which full three-stage evidence is unavailable."} This is evidence of learning, not proof of mastery or a cheating detector.</p>
         <p className={`rounded-lg p-3 text-sm ${result.needsReview ? "bg-warning/10 text-warning" : "bg-success/10 text-success"}`}>{result.needsReview ? "Further review recommended. The results suggest that more concept practice may help." : "Assessment completed. Your study recommendations have been updated."}</p>
       </> : <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">Follow-up was not completed. This practice score does not update your mastery dashboard or learning-path history.</p>}
     </div>

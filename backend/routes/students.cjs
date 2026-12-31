@@ -1,5 +1,13 @@
 const express = require('express');
 const User = require('../models/User.cjs');
+const QuizAttempt = require('../models/QuizAttempt.cjs');
+const {SUMMARY_FIELDS,summarizeTopics}=require('../services/learningScore.cjs');
+async function studentSummaries(students){
+    const attempts=await QuizAttempt.find({studentId:{$in:students.map(s=>s._id)}}).select(SUMMARY_FIELDS).lean();
+    const groups=new Map();
+    for(const a of attempts){const key=String(a.studentId),g=groups.get(key)||[];g.push(a);groups.set(key,g);}
+    return students.map(s=>({...s.toJSON(),topicScores:summarizeTopics(s.topicScores,groups.get(String(s._id))||[])}));
+}
 const { authenticate, requireRole } = require('../middleware/auth.cjs');
 const { validationRules, validate } = require('../middleware/validation.cjs');
 
@@ -16,7 +24,7 @@ router.get('/', authenticate, requireRole('admin'), async (req, res) => {
 
         res.json({
             count: students.length,
-            students
+            students: await studentSummaries(students)
         });
     } catch (error) {
         console.error('Get students error:', error);
@@ -38,7 +46,7 @@ router.get('/:id', authenticate, requireRole('admin'), validationRules.objectId,
             return res.status(404).json({ error: 'Student not found' });
         }
 
-        res.json({ student });
+        res.json({ student: (await studentSummaries([student]))[0] });
     } catch (error) {
         console.error('Get student error:', error);
         res.status(500).json({ error: 'Failed to fetch student' });
@@ -70,7 +78,7 @@ router.put('/:id', authenticate, requireRole('admin'), validationRules.objectId,
 
         res.json({
             message: 'Student updated successfully',
-            student: student.toJSON()
+            student: (await studentSummaries([student]))[0]
         });
     } catch (error) {
         console.error('Update student error:', error);

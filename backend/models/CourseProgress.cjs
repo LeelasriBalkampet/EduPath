@@ -7,7 +7,7 @@ const schema = new mongoose.Schema({
   schedule: { type: Map, of: String, default: {} },
   // Latest persisted assessment evidence per lesson; keys are ObjectId strings.
   evidence: { type: Map, of: new mongoose.Schema({
-    score: Number, initialScore: Number, verificationScore: Number, writtenScore: Number,
+    score: Number, initialScore: Number, verificationScore: Number, writtenScore: Number, scoreMethod: String,
     attemptId: mongoose.Schema.Types.ObjectId, recordedAt: Date
   }, { _id: false }), default: {} }
 }, { timestamps: true });

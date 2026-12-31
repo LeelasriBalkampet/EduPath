@@ -1,6 +1,13 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User.cjs');
+const QuizAttempt = require('../models/QuizAttempt.cjs');
+const {SUMMARY_FIELDS,summarizeTopics}=require('../services/learningScore.cjs');
+async function currentTopics(user) {
+    if(user.role!=='student')return user.topicScores;
+    const attempts=await QuizAttempt.find({studentId:user._id}).select(SUMMARY_FIELDS).lean();
+    return summarizeTopics(user.topicScores,attempts);
+}
 const { validationRules, validate } = require('../middleware/validation.cjs');
 const { authenticate } = require('../middleware/auth.cjs');
 
@@ -95,7 +102,7 @@ router.post('/login', validationRules.login, validate, async (req, res) => {
                 name: user.name,
                 role: user.role,
                 preferredLanguage: user.preferredLanguage,
-                topicScores: user.topicScores,
+                topicScores: await currentTopics(user),
                 suggestedResources: user.suggestedResources.map(r => presentLegacyResource(r, r.topic))
             }
         });
@@ -119,7 +126,7 @@ router.get('/me', authenticate, async (req, res) => {
                 name: user.name,
                 role: user.role,
                 preferredLanguage: user.preferredLanguage,
-                topicScores: user.topicScores,
+                topicScores: await currentTopics(user),
                 suggestedResources: user.suggestedResources.map(r => presentLegacyResource(r, r.topic)),
                 createdAt: user.createdAt
             }

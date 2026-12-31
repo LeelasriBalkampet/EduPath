@@ -164,3 +164,26 @@ StudyDay collection and indexes when the updated backend runs.
 - The original topic-average thresholds (<50% weak, 50–69% needs practice, 70–100% strong) remain unchanged. The dashboard now presents weak-topic detection prominently and the student navigation includes a dedicated Weak topics view with real assessment-derived counts, filters and targeted practice/revision actions. No unassessed topic is classified as weak.
 - Completed assessments report their updated topic classification and save it independently of optional resource lookup success. Historical profile summaries remain authoritative; recorded assessment activity fills missing summaries for display only, without rewriting old records. Practice-only attempts are not counted.
 - Revision plans can be targeted to an assessed topic, using the authenticated account ID. Existing saved plans and student records are not migrated or deleted.
+
+## Weighted learning score (current version)
+
+The current three-stage scoring method supersedes the earlier minimum-stage
+heuristic documented above. `weighted-30-30-40-v1` rounds
+`0.30 × concept + 0.30 × application + 0.40 × written reasoning`
+to a whole percentage. Student confidence is self-reported and not included
+in the mark. A topic is weak below 50%, needs practice from 50–69% or when
+strong-topic evidence is missing, and strong at an average of at least 70%
+only when the most recent complete three-stage attempt has at least 50%
+in both application and written reasoning. Earlier quizzes without all
+three recorded scores keep their original marks but alone cannot establish
+strong understanding. The overall dashboard score averages complete
+three-stage assessments from the available activity history; the topic
+averages and leaderboard include earlier records (labelled accordingly).
+
+Existing attempt records are not migrated or overwritten: the API derives
+weighted scores on read from the recorded three-stage marks and exposes
+the original recorded score separately. New attempts store the weighted
+score and method identifier. Course evidence, revision selection and
+leaderboard use the same projection; older saved revision plans stay intact.
+These weights and thresholds are design heuristics requiring empirical
+validation, not a demonstrated mastery classifier or cheating detector.

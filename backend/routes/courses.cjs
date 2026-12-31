@@ -9,6 +9,7 @@ const StudyDay=require('../models/StudyDay.cjs');
 const User=require('../models/User.cjs');
 const {recommendResources,resourceKey}=require('../services/discovery.cjs');
 const {rankStudents}=require('../services/leaderboard.cjs');
+const {projectAttempt,mongoFullEvidence,mongoLearningScore}=require('../services/learningScore.cjs');
 const {authenticate,requireRole}=require('../middleware/auth.cjs');
 const {buildCourse,manualResource,courseSummary,levels,languages,categories}=require('../services/course.cjs');
 const {generateContent}=require('../services/aiService.cjs');
@@ -34,13 +35,13 @@ router.get('/activity',...student,guard(async(req,res)=>{
  const since=new Date();since.setFullYear(since.getFullYear()-1);
  const [progress,attempts,chat,studyDays]=await Promise.all([
   Progress.find({studentId:req.user._id}).select('courseId lessonHistory').lean(),
-  QuizAttempt.find({studentId:req.user._id,completedAt:{$gte:since}}).select('completedAt score topic courseId verificationStatus evidenceMethod initialScore verificationScore writtenScore').sort({completedAt:-1}).limit(1500).lean(),
+  QuizAttempt.find({studentId:req.user._id,completedAt:{$gte:since}}).select('completedAt score topic courseId verificationStatus evidenceMethod initialScore verificationScore writtenScore scoreMethod').sort({completedAt:-1}).limit(1500).lean(),
   ChatHistory.findOne({userId:req.user._id}).select('messages.role messages.timestamp').lean(),
   StudyDay.find({studentId:req.user._id,day:{$gte:since.toISOString().slice(0,10)}}).select('day seconds -_id').sort({day:1}).lean()
  ]);
  const events=[];
  for(const p of progress)for(const h of p.lessonHistory||[])if(h.at&&new Date(h.at)>=since)events.push({at:h.at,type:'lesson',courseId:p.courseId});
- for(const a of attempts)events.push({at:a.completedAt,type:'assessment',score:a.score,topic:a.topic,courseId:a.courseId,verificationStatus:a.verificationStatus,evidenceMethod:a.evidenceMethod,initialScore:a.initialScore,verificationScore:a.verificationScore,writtenScore:a.writtenScore});
+ for(const a of attempts){const p=projectAttempt(a);events.push({at:a.completedAt,type:'assessment',score:p.score,recordedScore:p.recordedScore,learningScoreMethod:p.learningScoreMethod,strength:p.strength,topic:a.topic,courseId:a.courseId,verificationStatus:a.verificationStatus,evidenceMethod:a.evidenceMethod,initialScore:a.initialScore,verificationScore:a.verificationScore,writtenScore:a.writtenScore});}
  for(const m of recentMessages(chat?.messages||[]))if(m.role==='user')events.push({at:m.timestamp,type:'tutor'});
  res.json({events,studyDays,totalSeconds:studyDays.reduce((sum,d)=>sum+d.seconds,0)});
 }));
@@ -56,7 +57,7 @@ router.get('/community',...student,guard(async(req,res)=>{
  const page=Math.max(1,Math.min(100000,parseInt(req.query.page,10)||1)),limit=Math.max(1,Math.min(50,parseInt(req.query.limit,10)||20));
  const [users,scores]=await Promise.all([
   User.find({role:'student'}).select('_id name topicScores.topic topicScores.averageScore topicScores.totalAttempts').lean(),
-  QuizAttempt.aggregate([{$match:{score:{$type:'number',$gte:0,$lte:100}}},{$group:{_id:{studentId:'$studentId',topic:{$toLower:{$trim:{input:{$ifNull:['$topic','']}}}}},average:{$avg:'$score'},count:{$sum:1},verified:{$sum:{$cond:[{$and:[{$eq:['$verificationStatus','verified']},{$eq:['$evidenceMethod','mcq-confidence-written-rubric']}]},1,0]}}}}])
+  QuizAttempt.aggregate([{$match:{score:{$type:'number',$gte:0,$lte:100}}},{$group:{_id:{studentId:'$studentId',topic:{$toLower:{$trim:{input:{$ifNull:['$topic','']}}}}},average:{$avg:mongoLearningScore},count:{$sum:1},verified:{$sum:{$cond:[mongoFullEvidence,1,0]}}}}])
  ]);
  const all=rankStudents(users,scores,req.user._id),own=all.find(x=>x.self)||null;
  const total=all.length,pages=Math.max(1,Math.ceil(total/limit)),current=Math.min(page,pages);

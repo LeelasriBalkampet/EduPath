@@ -15,7 +15,7 @@ const written = require('../services/writtenAssessment.cjs');
 const router = express.Router();
 const student = [authenticate, requireRole('student')];
 const admin = [authenticate, requireRole('admin')];
-const getStrength = score => score < 50 ? 'weak' : score < 70 ? 'average' : 'strong';
+const {METHOD,SUMMARY_FIELDS,projectAttempt,summarizeTopic,weightedScore}=require('../services/learningScore.cjs');
 const validId = id => mongoose.isValidObjectId(id);
 const pendingAI = new Set();
 const lastAI = new Map();
@@ -116,7 +116,7 @@ router.get('/attempts/:studentId', authenticate, async (req, res) => {
         if (!validId(req.params.studentId)) return res.status(400).json({ error: 'Invalid student ID' });
         if (String(req.user._id) !== req.params.studentId && req.user.role !== 'admin') return res.status(403).json({ error: 'Access denied' });
         const attempts = await QuizAttempt.find({ studentId: req.params.studentId }).populate('quizId', 'title topic difficulty source').sort({ completedAt: -1 });
-        res.json({ count: attempts.length, attempts });
+        res.json({ count: attempts.length, attempts: attempts.map(a=>projectAttempt(typeof a.toObject==='function'?a.toObject():a)) });
     } catch (err) { reportError(res, err, 'Failed to fetch quiz attempts'); }
 });
 
@@ -203,17 +203,16 @@ router.post('/session/:id/practice', ...student, async (req, res) => {
 
 async function syncTopic(studentId, topic) {
     // Rebuild the topic from persisted attempts; no double increment on resubmission.
-    const attempts = await QuizAttempt.find({ studentId, topic }).select('score completedAt').sort({ completedAt: -1 }).lean();
-    const averageScore = Math.round(attempts.reduce((sum, a) => sum + a.score, 0) / attempts.length);
-    const topicScore = { topic, averageScore, totalAttempts: attempts.length, strength: getStrength(averageScore), lastAttempt: attempts[0].completedAt };
+    const attempts = await QuizAttempt.find({ studentId }).select(SUMMARY_FIELDS).sort({ completedAt: -1 }).lean();
+    const topicScore = summarizeTopic(topic, attempts.filter(a=>String(a.topic).trim().toLowerCase()===topic.trim().toLowerCase()));
     const student = await User.findById(studentId);
     if (!student) throw new Error('Student profile not found');
-    const old = student.topicScores.find(t => t.topic === topic);
+    const old = student.topicScores.find(t => t.topic.trim().toLowerCase() === topic.trim().toLowerCase());
     if (old) Object.assign(old, topicScore); else student.topicScores.push(topicScore);
     // The assessment-derived topic score must be saved even if a resource
     // provider is temporarily unavailable. Resource suggestions are optional.
     await student.save();
-    if (attempts[0].score < 70) {
+    if (topicScore.strength !== 'strong') {
         try {
             const resources = await getLearningPlan([topic]);
             let added = false;
@@ -260,8 +259,9 @@ router.post('/session/:id/finish', ...student, async (req, res) => {
             if(!s.writtenResult)throw Error('Written result missing');
             result.writtenScore=s.writtenResult.score;
             result.writtenReview=s.writtenResult.review;
-            result.score=Math.min(result.score,result.writtenScore);
-            result.needsReview=result.needsReview||result.writtenScore<70;
+            result.score=weightedScore(result.initialScore,result.verificationScore,result.writtenScore);
+            result.scoreMethod=METHOD;
+            result.needsReview=result.score<70||result.verificationScore<50||result.writtenScore<50;
             result.confidenceProfile=written.confidenceProfile(initial.review,s.initialAnswers);
             result.evidenceMethod='mcq-confidence-written-rubric';
         }else result.evidenceMethod='two-stage-mcq';
@@ -271,12 +271,13 @@ router.post('/session/:id/finish', ...student, async (req, res) => {
             assessmentSessionId: s._id, studentId: req.user._id, quizId: s.quizId, courseId: s.courseId, lessonId: s.lessonId, topic: s.topic,
             ...result, verificationStatus: 'verified', answers: toAnswers(initial.review), verificationAnswers: toAnswers(verification.review), initialReview: initial.review, verificationReview: verification.review, completedAt: new Date()
         } }, { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true });
+        const projected=projectAttempt(typeof saved.toObject==='function'?saved.toObject():saved);
         const topicScore = await syncTopic(req.user._id, s.topic);
         if(s.courseId && s.lessonId){
             const key='evidence.'+String(s.lessonId);
-            await CourseProgress.updateOne({studentId:req.user._id,courseId:s.courseId,$or:[{[key+'.recordedAt']:{$lte:saved.completedAt}},{[key]:{$exists:false}}]},{$set:{[key]:{score:result.score,initialScore:result.initialScore,verificationScore:result.verificationScore,writtenScore:result.writtenScore,attemptId:saved._id,recordedAt:saved.completedAt}}});
+            await CourseProgress.updateOne({studentId:req.user._id,courseId:s.courseId,$or:[{[key+'.recordedAt']:{$lte:saved.completedAt}},{[key]:{$exists:false}}]},{$set:{[key]:{score:saved.score,initialScore:saved.initialScore,verificationScore:saved.verificationScore,writtenScore:saved.writtenScore,scoreMethod:saved.scoreMethod,attemptId:saved._id,recordedAt:saved.completedAt}}});
         }
-        res.json({ result: { ...result, topicScore, attemptId: saved._id, quizId: s.quizId, initialReview: initial.review, verificationReview: verification.review } });
+        res.json({ result: { ...result, score:projected.score, scoreMethod:saved.scoreMethod, recordedScore:projected.recordedScore, learningScoreMethod:projected.learningScoreMethod, strength:projected.strength, needsReview:projected.needsReview, topicScore, attemptId: saved._id, quizId: s.quizId, initialReview: initial.review, verificationReview: verification.review } });
     } catch (err) { reportError(res, err, 'Could not save assessment. Retry to recover your result.'); }
 });
 router.post('/:id/attempt', ...student, (req, res) => res.status(409).json({ error: 'Use the two-stage assessment flow. Update your EduPath frontend.' }));

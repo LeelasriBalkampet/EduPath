@@ -2,6 +2,7 @@ const express = require('express');
 
 const { authenticate, requireRole } = require('../middleware/auth.cjs');
 const QuizAttempt = require('../models/QuizAttempt.cjs');
+const {projectAttempt}=require('../services/learningScore.cjs');
 const User = require('../models/User.cjs');
 const LearningPlan = require('../models/LearningPlan.cjs');
 
@@ -39,14 +40,15 @@ router.post('/generate-learning-plan', authenticate, requireRole('student'), asy
         // Create a plan specifically tailored to the topic of the quiz just taken.
         const topics = [attempt.topic || 'General Tech Concepts'];
 
-        // Call AI
-        const learningPlan = await generateDynamicLearningPlan(attempt.score, topics, planDays);
+        // Use the same learning indicator shown to the student.
+        const {score}=projectAttempt(typeof attempt.toObject==='function'?attempt.toObject():attempt);
+        const learningPlan = await generateDynamicLearningPlan(score, topics, planDays);
 
         // Store in MongoDB
         const plan = new LearningPlan({
             userId: req.user._id,
             quizId,
-            score: attempt.score,
+            score,
             weakTopics: topics,
             learningPlan
         });
@@ -56,7 +58,7 @@ router.post('/generate-learning-plan', authenticate, requireRole('student'), asy
             message: 'Learning plan generated',
             plan: {
                 id: plan._id,
-                score: attempt.score,
+                score,
                 weakTopics: topics,
                 learningPlan: presentPlanDays(plan),
                 status: plan.status,

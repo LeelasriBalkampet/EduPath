@@ -64,6 +64,8 @@ test('Mocked HTTP assessment: ownership, hidden keys, two stages, validation, id
     const weakFinish=await call('/session/'+weakSession.id+'/finish',{answers:wrong(wf.questions),writtenAnswers:wf.writtenPrompts.map(q=>({questionId:String(q._id),text:'I tried to explain my reasoning'}))},'other');
     assert.equal(weakFinish.status,200);
     assert.equal(weakFinish.data.result.topicScore.strength,"weak");
-    assert.equal(weakFinish.data.result.topicScore.averageScore,0);
+    assert.equal(weakFinish.data.result.topicScore.averageScore,40);
+    assert.equal(weakFinish.data.result.learningScoreMethod,"weighted-30-30-40-v1");
+    assert.equal(weakFinish.data.result.writtenScore,100);
     assert.equal(topicScores.find(t=>t.topic==="Operating Systems").strength,"weak");
 });

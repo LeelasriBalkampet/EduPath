@@ -1,3 +1,4 @@
+const {projectAttempt,THREE_STAGE}=require('./learningScore.cjs');
 const { resourcesFor, search, safeHttps } = require('./resources.cjs');
 const {lessonResources, overviewResources, resourceLanguage, isLessonResource, searchResources, resourceKey}=require('./discovery.cjs');
 const levels = ['beginner','intermediate','advanced'];
@@ -66,7 +67,8 @@ function manualResource(body) {
 function courseSummary(course, progress) {
   const c = typeof course.toObject==='function'?course.toObject():course;
   const ids = new Set((progress?.completedLessonIds||[]).map(String));
-  const evidence = progress?.evidence instanceof Map ? Object.fromEntries(progress.evidence) : progress?.evidence || {};
+  const rawEvidence = progress?.evidence instanceof Map ? Object.fromEntries(progress.evidence) : progress?.evidence || {};
+  const evidence = Object.fromEntries(Object.entries(rawEvidence).map(([key,value])=>{const a=typeof value.toObject==='function'?value.toObject():value;return [key,projectAttempt({...a,evidenceMethod:THREE_STAGE})];}));
   const schedule = progress?.schedule instanceof Map ? Object.fromEntries(progress.schedule) : progress?.schedule || {};
   const results = c.lessons.map(l=>evidence[String(l._id)]).filter(Boolean);
   const completed = c.lessons.filter(l=>ids.has(String(l._id))).length;

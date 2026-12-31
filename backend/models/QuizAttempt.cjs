@@ -51,6 +51,7 @@ const quizAttemptSchema = new mongoose.Schema({
     writtenReview: mongoose.Schema.Types.Mixed,
     confidenceProfile: mongoose.Schema.Types.Mixed,
     evidenceMethod: String,
+    scoreMethod: String,
     verificationStatus: { type: String, enum: ['verified', 'legacy'] },
     needsReview: Boolean,
     verificationAnswers: [answerSchema],
