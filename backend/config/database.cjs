@@ -1,10 +1,13 @@
 const mongoose = require('mongoose');
+const ChatHistory = require('../models/ChatHistory.cjs');
+const { startChatRetention } = require('../services/chatRetention.cjs');
 
 const connectDB = async () => {
   try {
     const mongoURI = process.env.MONGODB_URI || 'mongodb://localhost:27017/edupath';
 
     await mongoose.connect(mongoURI);
+    startChatRetention(ChatHistory);
 
     console.log('MongoDB Connected Successfully');
     console.log(`Database: ${mongoose.connection.name}`);

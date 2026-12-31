@@ -50,3 +50,6 @@ MongoDB Atlas
 - cd frontend
 - npm install
 - npm run dev
+
+## Reliability upgrade
+See [UPGRADE.md](UPGRADE.md) for new assessment flow, resource links, local setup, deployment and test limitations.

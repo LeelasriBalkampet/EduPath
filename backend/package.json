@@ -5,7 +5,9 @@
   "main": "server.cjs",
   "scripts": {
     "start": "node server.cjs",
-    "seed": "node seed.cjs"
+    "seed": "node seed.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "create-admin": "node create-admin.cjs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

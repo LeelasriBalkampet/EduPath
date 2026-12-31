@@ -1,10 +1,34 @@
 const express = require('express');
-const https = require('https');
+const { Types } = require('mongoose');
 const ChatHistory = require('../models/ChatHistory.cjs');
+const { recentMessages, appendChatTurn } = require('../services/chatRetention.cjs');
 const { authenticate, optionalAuth } = require('../middleware/auth.cjs');
 const { validationRules, validate } = require('../middleware/validation.cjs');
 
 const router = express.Router();
+const speechRequests = new Map();
+router.get('/speech/status',authenticate,(req,res)=>res.json({onlineSpeechConfigured:!!process.env.GEMINI_API_KEY}));
+router.post('/speech', authenticate, async (req, res) => {
+    const { text, language } = req.body || {};
+    if (typeof text !== 'string' || !text.trim() || text.length > 4000 || !['en', 'hi', 'te'].includes(language)) {
+        return res.status(400).json({ error: 'Speech requires up to 4,000 characters and a supported language.' });
+    }
+    const now = Date.now();
+    for (const [key, entry] of speechRequests) if (entry.until <= now) speechRequests.delete(key);
+    const key = String(req.user._id);
+    const current = speechRequests.get(key) || { count: 0, until: now + 60000 };
+    if (current.count >= 4) return res.status(429).json({ error: 'Please wait before requesting more speech.' });
+    current.count += 1;
+    speechRequests.set(key, current);
+    try {
+        const { generateSpeech } = require('../services/speech.cjs');
+        res.set('Cache-Control', 'no-store');
+        res.json(await generateSpeech(text.trim(),fetch,language));
+    } catch (err) {
+        res.status(err.status || 502).json({ error: err.status ? err.message : 'Online speech could not be generated. Try again or enable a browser voice.' });
+    }
+});
+
 
 // @route   POST /api/chat
 // @desc    Send chat message using Gemini AI
@@ -12,21 +36,21 @@ const router = express.Router();
 router.post('/', optionalAuth, validationRules.chatMessage, validate, async (req, res) => {
     try {
         const { message, language = 'en' } = req.body;
+        res.set('Cache-Control', 'no-store');
 
         // Get AI response
         const { getChatResponse } = require('../services/aiService.cjs');
         let responseText;
 
         let historyMessages = [];
-        let chatHistory = null;
 
         // Fetch existing history to provide context
         if (req.user) {
             try {
-                chatHistory = await ChatHistory.findOne({ userId: req.user._id });
+                const chatHistory = await ChatHistory.findOne({ userId: req.user._id });
                 if (chatHistory && chatHistory.messages) {
                     // Send the last 10 messages for context (5 turns)
-                    historyMessages = chatHistory.messages.slice(-10);
+                    historyMessages = recentMessages(chatHistory.messages).slice(-10);
                 }
             } catch (err) {
                 console.error('Error fetching history for context:', err);
@@ -39,43 +63,26 @@ router.post('/', optionalAuth, validationRules.chatMessage, validate, async (req
             console.error('AI Service Error:', aiError);
             const { getChatResponse: fallbackGet } = require('../services/aiService.cjs');
             responseText = await fallbackGet(message, language, []).catch(() => 
-                "I am your EduPath AI tutor! How can I help you today?"
+                "The online tutor is unavailable at the moment. Please try again shortly."
             );
         }
 
-        // Save chat history if user is authenticated
+        // Store only the recent chat, without changing other student data.
+        const timestamp = new Date();
         if (req.user) {
             try {
-                let chatHistory = await ChatHistory.findOne({ userId: req.user._id });
-
-                if (!chatHistory) {
-                    chatHistory = new ChatHistory({
-                        userId: req.user._id,
-                        messages: []
-                    });
-                }
-
-                chatHistory.messages.push({
-                    role: 'user',
-                    content: message,
-                    language,
-                    timestamp: new Date()
-                });
-
-                chatHistory.messages.push({
-                    role: 'assistant',
-                    content: responseText,
-                    language,
-                    timestamp: new Date()
-                });
-
-                await chatHistory.save();
+                const turn = [
+                    { _id: new Types.ObjectId(), role: 'user', content: message, language, timestamp },
+                    { _id: new Types.ObjectId(), role: 'assistant', content: responseText, language, timestamp }
+                ];
+                await appendChatTurn(ChatHistory, req.user._id, turn, timestamp);
             } catch (historyError) {
-                console.error('Failed to save chat history:', historyError);
+                console.error('Failed to save chat history:', historyError.name, historyError.code || '');
             }
         }
 
         res.json({
+            timestamp,
             candidates: [{
                 content: {
                     parts: [{ text: responseText }]
@@ -114,9 +121,9 @@ router.post('/fallback', validationRules.chatMessage, validate, (req, res) => {
 
     const query = message.toLowerCase();
     let response = {
-        en: 'I can help with DSA topics like arrays, linked lists, stacks, queues, trees, sorting, searching, and more. What would you like to learn?',
-        hi: 'मैं डेटा संरचना और एल्गोरिदम के विषयों में मदद कर सकता हूँ। आप क्या सीखना चाहते हैं?',
-        te: 'నేను డేటా స్ట్రక్చర్‌ల్‌లు మరియు అల్గారిథమ్‌ల్‌లో సహాయం చేయగలను. మీరు ఏమి నేర్చుకోవాలనుకుంటున్నారు?'
+        en: 'The online tutor is unavailable. Built-in explanations cover only selected computing topics. Please try again shortly.',
+        hi: 'ऑनलाइन ट्यूटर अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर प्रयास करें।',
+        te: 'ఆన్‌లైన్ ట్యూటర్ ప్రస్తుతం అందుబాటులో లేదు. దయచేసి కొంతసేపటి తర్వాత ప్రయత్నించండి.'
     };
 
     for (const [key, translations] of Object.entries(DSA_RESPONSES)) {
@@ -147,6 +154,7 @@ router.get('/history/:userId', authenticate, async (req, res) => {
             return res.status(403).json({ error: 'Access denied' });
         }
 
+        res.set('Cache-Control', 'no-store');
         const chatHistory = await ChatHistory.findOne({ userId: req.params.userId });
 
         if (!chatHistory) {
@@ -154,7 +162,7 @@ router.get('/history/:userId', authenticate, async (req, res) => {
         }
 
         res.json({
-            messages: chatHistory.messages,
+            messages: recentMessages(chatHistory.messages),
             updatedAt: chatHistory.updatedAt
         });
     } catch (error) {

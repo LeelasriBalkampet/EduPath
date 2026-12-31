@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { CHAT_RETENTION_SECONDS, recentMessages } = require('../services/chatRetention.cjs');
 
 const messageSchema = new mongoose.Schema({
     role: {
@@ -33,11 +34,15 @@ const chatHistorySchema = new mongoose.Schema({
     timestamps: true
 });
 
-// Limit messages to last 100 to prevent unbounded growth
+// MongoDB removes whole conversations after 24 hours of inactivity,
+// even when the backend is asleep. Active histories are pruned per message.
+chatHistorySchema.index({ updatedAt: 1 }, {
+    name: 'chat_history_expire_after_24h',
+    expireAfterSeconds: CHAT_RETENTION_SECONDS
+});
+
 chatHistorySchema.pre('save', function () {
-    if (this.messages && this.messages.length > 100) {
-        this.messages = this.messages.slice(-100);
-    }
+    if (this.messages) this.messages = recentMessages(this.messages);
 });
 
 const ChatHistory = mongoose.model('ChatHistory', chatHistorySchema);

@@ -5,11 +5,11 @@ const getBaseUrl = () => {
         return import.meta.env.VITE_API_URL;
     }
     if (typeof window !== 'undefined') {
-        if (localStorage.getItem('edupath_api_url')) {
-            return localStorage.getItem('edupath_api_url');
-        }
         if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
             return 'http://localhost:5000';
+        }
+        if (localStorage.getItem('edupath_api_url')) {
+            return localStorage.getItem('edupath_api_url');
         }
     }
     return 'https://edupath-6djz.onrender.com';
@@ -66,10 +66,10 @@ class ApiClient {
 
         try {
             const response = await fetch(url, config);
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.error || `HTTP error! status: ${response.status}`);
+            const data = await response.json().catch(() => null);
+            if (!response.ok || !data) {
+                const message = data?.error || (response.status === 404 ? 'This feature is missing from the running backend. Restart the updated backend.' : `Backend request failed (HTTP ${response.status}). Check your backend terminal.`);
+                throw Object.assign(new Error(message),{status:response.status});
             }
 
             return data;
@@ -134,12 +134,36 @@ class ApiClient {
         create: (data) => this.post('/api/quizzes', data),
         update: (id, data) => this.put(`/api/quizzes/${id}`, data),
         delete: (id) => this.delete(`/api/quizzes/${id}`),
-        submitAttempt: (id, answers) => this.post(`/api/quizzes/${id}/attempt`, { answers }),
+        generate: (topic, difficulty) => this.post('/api/quizzes/generate', { topic, difficulty }),
+        draft: (topic, difficulty) => this.post('/api/quizzes/draft', { topic, difficulty }),
+        start: (id) => this.post(`/api/quizzes/${id}/start`, {}),
+        submitInitial: (id, answers) => this.post(`/api/quizzes/session/${id}/initial`, { answers }),
+        submitVerification: (id, answers, writtenAnswers) => this.post(`/api/quizzes/session/${id}/finish`, { answers, writtenAnswers }),
+        coursePractice: (courseId, lessonId) => this.post(`/api/quizzes/course/${courseId}/${lessonId}`, {}),
+        finishPractice: (id, answers) => this.post(`/api/quizzes/session/${id}/practice`, { answers }),
         getAttempts: (studentId) => this.get(`/api/quizzes/attempts/${studentId}`),
+    };
+
+    courses = {
+        list: (enrolled=false) => this.get('/api/courses'+(enrolled?'?enrolled=true':'')),
+        activity: () => this.get('/api/courses/activity'),
+        pulse: () => this.post('/api/courses/activity/pulse', {}),
+        community: (page=1,limit=20) => this.get(`/api/courses/community?page=${page}&limit=${limit}`),
+        schedule: (id, lessonId, date) => this.put(`/api/courses/${id}/lessons/${lessonId}/schedule`,{date}),
+        recommendations: (id, lessonId) => this.get(`/api/courses/${id}/lessons/${lessonId}/recommendations`),
+        generate: data => this.post('/api/courses/generate', data),
+        enroll: id => this.post(`/api/courses/${id}/enroll`, {}),
+        complete: (id, lessonId, completed) => this.put(`/api/courses/${id}/lessons/${lessonId}/completion`, {completed}),
+        publish: (id, published) => this.put(`/api/courses/${id}/publish`, {published}),
+        addResource: (id, lessonId, data) => this.post(`/api/courses/${id}/lessons/${lessonId}/resources`, data),
+        updateResource: (id, lessonId, resourceId, data) => this.put(`/api/courses/${id}/lessons/${lessonId}/resources/${resourceId}`, data),
+        deleteResource: (id, lessonId, resourceId) => this.delete(`/api/courses/${id}/lessons/${lessonId}/resources/${resourceId}`)
     };
 
     // Chat endpoints
     chat = {
+        speechStatus: () => this.get('/api/chat/speech/status'),
+        speech: (text, language, signal) => this.request('/api/chat/speech', { method: 'POST', body: JSON.stringify({ text, language }), signal }),
         sendMessage: (message, language) => this.post('/api/chat', { message, language }),
         getHistory: (userId) => this.get(`/api/chat/history/${userId}`),
         clearHistory: (userId) => this.delete(`/api/chat/history/${userId}`),

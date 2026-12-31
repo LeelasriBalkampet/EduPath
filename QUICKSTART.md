@@ -26,7 +26,7 @@
 Edit `backend/.env`:
 
 ```env
-MONGODB_URI=mongodb+srv://YOUR_USERNAME:YOUR_PASSWORD@cluster0.xxxxx.mongodb.net/edupath?retryWrites=true&w=majority
+MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>/edupath
 ```
 
 Replace:

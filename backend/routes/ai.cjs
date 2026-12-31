@@ -11,6 +11,7 @@ const {
 } = require('../services/aiService.cjs');
 
 const router = express.Router();
+const { presentPlanDays, presentAdditional } = require('../services/resources.cjs');
 
 
 // ============================================================
@@ -19,7 +20,8 @@ const router = express.Router();
 router.post('/generate-learning-plan', authenticate, requireRole('student'), async (req, res) => {
     try {
         const { quizId, days } = req.body;
-        const planDays = parseInt(days) || 5;
+        const planDays = Number(days ?? 5);
+        if (!Number.isInteger(planDays) || planDays < 1 || planDays > 30) return res.status(400).json({ error: 'Choose 1–30 days.' });
 
         if (!quizId) {
             return res.status(400).json({ error: 'quizId is required' });
@@ -56,10 +58,10 @@ router.post('/generate-learning-plan', authenticate, requireRole('student'), asy
                 id: plan._id,
                 score: attempt.score,
                 weakTopics: topics,
-                learningPlan: plan.learningPlan,
+                learningPlan: presentPlanDays(plan),
                 status: plan.status,
                 confidenceLevel: plan.confidenceLevel,
-                additionalResources: plan.additionalResources,
+                additionalResources: presentAdditional(plan),
                 generatedAt: plan.generatedAt
             }
         });
@@ -86,10 +88,10 @@ router.get('/learning-plan/latest', authenticate, requireRole('student'), async 
                 id: plan._id,
                 score: plan.score,
                 weakTopics: plan.weakTopics,
-                learningPlan: plan.learningPlan,
+                learningPlan: presentPlanDays(plan),
                 status: plan.status,
                 confidenceLevel: plan.confidenceLevel,
-                additionalResources: plan.additionalResources,
+                additionalResources: presentAdditional(plan),
                 generatedAt: plan.generatedAt
             }
         });
@@ -139,10 +141,10 @@ router.get('/learning-plan/:planId', authenticate, requireRole('student'), async
                 id: plan._id,
                 score: plan.score,
                 weakTopics: plan.weakTopics,
-                learningPlan: plan.learningPlan,
+                learningPlan: presentPlanDays(plan),
                 status: plan.status,
                 confidenceLevel: plan.confidenceLevel,
-                additionalResources: plan.additionalResources,
+                additionalResources: presentAdditional(plan),
                 generatedAt: plan.generatedAt
             }
         });
@@ -186,10 +188,10 @@ router.put('/learning-plan/:planId/resource', authenticate, requireRole('student
             message: 'Resource updated',
             plan: {
                 id: plan._id,
-                learningPlan: plan.learningPlan,
+                learningPlan: presentPlanDays(plan),
                 status: plan.status,
                 confidenceLevel: plan.confidenceLevel,
-                additionalResources: plan.additionalResources
+                additionalResources: presentAdditional(plan)
             }
         });
     } catch (error) {
@@ -280,7 +282,7 @@ router.put('/learning-plan/:planId/confidence', authenticate, requireRole('stude
                 id: plan._id,
                 confidenceLevel: plan.confidenceLevel,
                 status: plan.status,
-                additionalResources: plan.additionalResources
+                additionalResources: presentAdditional(plan)
             }
         });
     } catch (error) {

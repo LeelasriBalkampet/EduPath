@@ -1,242 +1,66 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
-import {
-  LogOut,
-  MessageCircle,
-  BookOpen,
-  TrendingUp,
-  Target,
-  GraduationCap,
-  ChevronRight,
-  Globe,
-} from "lucide-react";
-
+import { MessageCircle, ClipboardCheck, LibraryBig, LayoutDashboard, Trophy } from "lucide-react";
+import AcademicShell from "../ui/AcademicShell";
+import CourseLibrary from "../courses/CourseLibrary";
 import StudentChat from "./StudentChat";
 import QuizList from "./QuizList";
 import LearningPathView from "./LearningPathView";
-import ProgressCharts from "./ProgressCharts";
+import DashboardOverview from "./DashboardOverview";
+import Leaderboard from "./Leaderboard";
+import api from "../../utils/api";
 
-const LANGUAGES = {
-  en: "English",
-  hi: "Hindi",
-  te: "Telugu",
-};
+const TABS=[
+ {id:"dashboard",label:"Dashboard",icon:LayoutDashboard},
+ {id:"courses",label:"Courses",icon:LibraryBig},
+ {id:"quizzes",label:"Assessments",icon:ClipboardCheck},
+ {id:"chat",label:"AI Tutor",icon:MessageCircle},
+ {id:"community",label:"Community",icon:Trophy},
+];
+export default function StudentDashboard(){
+ const {user,logout,updateLanguage,currentStudent,refreshUser}=useAuth();
+ const student=currentStudent||{};
+ const [activeTab,setActiveTab]=useState("dashboard");
+ const [courseMode,setCourseMode]=useState("explore");
+ const [courseId,setCourseId]=useState(null),[lessonId,setLessonId]=useState(null),[quizTopic,setQuizTopic]=useState("");
+ const [courses,setCourses]=useState([]),[events,setEvents]=useState([]),[studyDays,setStudyDays]=useState([]),[coursesUnavailable,setCoursesUnavailable]=useState(false),[unavailable,setUnavailable]=useState(false);
+ useEffect(()=>{
+  if(activeTab!=="dashboard")return;
+  let cancel=false;
+  api.courses.list(true).then(d=>{if(!cancel){setCourses((d.courses||[]).filter(c=>c.enrolled));setCoursesUnavailable(false);}}).catch(()=>{if(!cancel)setCoursesUnavailable(true);});
+  refreshUser();
+  api.courses.activity().then(d=>{if(!cancel){setEvents(d.events||[]);setStudyDays(d.studyDays||[]);setUnavailable(false);}}).catch(()=>{if(!cancel)setUnavailable(true);});
+  return()=>{cancel=true};
+ },[activeTab]);
 
-export default function StudentDashboard() {
-  const { user, logout, updateLanguage, currentStudent } = useAuth();
-  const [activeTab, setActiveTab] = useState("dashboard");
-
-  const student = currentStudent || {};
-
-  const weakTopics =
-    student.topicScores?.filter((t) => t.strength === "weak") || [];
-  const strongTopics =
-    student.topicScores?.filter((t) => t.strength === "strong") || [];
-  const totalQuizzes =
-    student.topicScores?.reduce((sum, t) => sum + t.totalAttempts, 0) || 0;
-
-  const renderContent = () => {
-    switch (activeTab) {
-      case "chat":
-        return <StudentChat />;
-      case "quizzes":
-        return <QuizList />;
-      case "learning-path":
-        return <LearningPathView />;
-      default:
-        return (
-          <div className="space-y-6 animate-fade-in">
-            {/* Stats */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <StatCard
-                icon={BookOpen}
-                label="Total Quizzes"
-                value={totalQuizzes}
-                color="gradient-primary"
-              />
-              <StatCard
-                icon={TrendingUp}
-                label="Strong Topics"
-                value={strongTopics.length}
-                color="gradient-success"
-              />
-              <StatCard
-                icon={Target}
-                label="Weak Topics"
-                value={weakTopics.length}
-                color="gradient-destructive"
-              />
-              <StatCard
-                icon={GraduationCap}
-                label="Topics Covered"
-                value={student.topicScores?.length || 0}
-                color="gradient-accent"
-              />
-            </div>
-
-            {/* Charts */}
-            <ProgressCharts topicScores={student.topicScores || []} />
-
-            {/* Quick Actions */}
-            <div className="grid md:grid-cols-3 gap-4">
-              <ActionCard
-                icon={MessageCircle}
-                title="AI Tutor Chat"
-                subtitle="Ask questions in your language"
-                onClick={() => setActiveTab("chat")}
-              />
-              <ActionCard
-                icon={BookOpen}
-                title="Take Quiz"
-                subtitle="Test your knowledge"
-                onClick={() => setActiveTab("quizzes")}
-              />
-              <ActionCard
-                icon={Target}
-                title="Learning Path"
-                subtitle="Your personalized journey"
-                onClick={() => setActiveTab("learning-path")}
-              />
-
-            </div>
-
-            {/* Weak Topics */}
-            {weakTopics.length > 0 && (
-              <div className="border rounded-xl p-6 bg-destructive/5 border-destructive/30">
-                <h3 className="flex items-center gap-2 font-semibold text-lg">
-                  <Target className="w-5 h-5 text-destructive" />
-                  Topics Needing Attention
-                </h3>
-                <div className="flex flex-wrap gap-2 mt-4">
-                  {weakTopics.map((t) => (
-                    <span
-                      key={t.topic}
-                      className="px-4 py-2 rounded-full bg-destructive/10 text-destructive text-sm"
-                    >
-                      {t.topic} ({t.averageScore}%)
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        );
-    }
-  };
-
-  return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="sticky top-0 z-50 bg-card/80 backdrop-blur border-b">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex justify-between items-center">
-            <div className="flex gap-4 items-center">
-              <div className="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center">
-                <GraduationCap className="w-5 h-5 text-primary-foreground" />
-              </div>
-              <div>
-                <h1 className="font-bold">EduPath</h1>
-                <p className="text-sm text-muted-foreground">
-                  Welcome, {user?.name}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4">
-              {/* Language */}
-              <div className="flex items-center gap-2">
-                <Globe className="w-4 h-4" />
-                <select
-                  value={student.preferredLanguage || "en"}
-                  onChange={(e) => updateLanguage(e.target.value)}
-                  className="border rounded px-2 py-1"
-                >
-                  {Object.entries(LANGUAGES).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <button
-                onClick={logout}
-                className="flex items-center gap-2 text-sm"
-              >
-                <LogOut className="w-4 h-4" /> Logout
-              </button>
-            </div>
-          </div>
-
-          {/* Navigation */}
-          <nav className="flex gap-2 mt-4 flex-wrap">
-            {[
-              ["dashboard", "Dashboard", TrendingUp],
-              ["chat", "AI Tutor", MessageCircle],
-              ["quizzes", "Quizzes", BookOpen],
-              ["learning-path", "Learning Path", Target],
-            ].map(([id, label, Icon]) => (
-              <button
-                key={id}
-                onClick={() => setActiveTab(id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded ${activeTab === id
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground"
-                  }`}
-              >
-                <Icon className="w-4 h-4" />
-                {label}
-              </button>
-            ))}
-          </nav>
-        </div>
-      </header>
-
-      <main className="container mx-auto px-4 py-6">
-        {renderContent()}
-      </main>
-    </div>
-  );
-}
-
-/* ---------- Small Components ---------- */
-
-function StatCard({ icon: Icon, label, value, color, iconColor = "text-white" }) {
-  return (
-    <div className="border rounded-xl p-6 hover:scale-[1.02] transition">
-      <div className="flex items-center gap-4">
-        <div
-          className={`w-12 h-12 rounded-xl flex items-center justify-center ${color}`}
-        >
-          <Icon className={`w-6 h-6 ${iconColor}`} />
-        </div>
-        <div>
-          <p className="text-sm text-muted-foreground">{label}</p>
-          <p className="text-2xl font-bold">{value}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ActionCard({ icon: Icon, title, subtitle, onClick }) {
-  return (
-    <div
-      onClick={onClick}
-      className="border rounded-xl p-6 cursor-pointer hover:scale-[1.02] transition group"
-    >
-      <div className="flex justify-between items-center">
-        <div className="flex gap-4 items-center">
-          <div className="w-12 h-12 rounded-xl gradient-primary flex items-center justify-center">
-            <Icon className="w-6 h-6 text-primary-foreground" />
-          </div>
-          <div>
-            <h3 className="font-semibold">{title}</h3>
-            <p className="text-sm text-muted-foreground">{subtitle}</p>
-          </div>
-        </div>
-        <ChevronRight className="w-5 h-5 text-muted-foreground group-hover:translate-x-1 transition" />
-      </div>
-    </div>
-  );
+ // Count only visible, recently active time in learning areas; background tabs
+ // and external sites are excluded. The server rate-limits concurrent pulses.
+ useEffect(()=>{
+  if(!["courses","chat","quizzes","revision"].includes(activeTab))return;
+  let last=Date.now(),visibleSince=Date.now();
+  const interact=()=>{last=Date.now();};
+  const visibility=()=>{visibleSince=Date.now();last=Date.now();};
+  const tick=()=>{const now=Date.now();if(document.visibilityState==="visible"&&document.hasFocus()&&now-last<180000&&now-visibleSince>=28000)api.courses.pulse().catch(()=>{});};
+  const events=["pointerdown","keydown","scroll","touchstart"];
+  events.forEach(e=>window.addEventListener(e,interact,{passive:true}));
+  document.addEventListener("visibilitychange",visibility);
+  window.addEventListener("focus",visibility);
+  const timer=setInterval(tick,30000);
+  return()=>{clearInterval(timer);events.forEach(e=>window.removeEventListener(e,interact));document.removeEventListener("visibilitychange",visibility);window.removeEventListener("focus",visibility);};
+ },[activeTab]);
+ function navigate(tab,value){
+  if(tab==="courses"){setCourseMode(value||"explore");setCourseId(null);setLessonId(null);}
+  if(tab==="quizzes")setQuizTopic(value||"");
+  setActiveTab(tab);
+ }
+ function courseUpdated(course){if(course.enrolled)setCourses(prev=>[course,...prev.filter(c=>c._id!==course._id)]);}
+ function openCourse(id,lesson){setCourseMode("mine");setCourseId(id);setLessonId(lesson||null);setActiveTab("courses");}
+ return <AcademicShell user={user} role="student" tabs={TABS} activeTab={activeTab} onTab={navigate} logout={logout} language={student.preferredLanguage} onLanguage={updateLanguage}>
+ {activeTab==="dashboard"?<DashboardOverview student={student} user={user} courses={courses} events={events} studyDays={studyDays} unavailable={unavailable} coursesUnavailable={coursesUnavailable} onNavigate={navigate} onCourse={openCourse}/>
+ :activeTab==="courses"?<CourseLibrary key={courseId||courseMode} language={student.preferredLanguage||"en"} initialMode={courseMode} initialCourseId={courseId} initialLessonId={lessonId} onCourseUpdated={courseUpdated} onRevision={()=>setActiveTab("revision")}/>
+ :activeTab==="quizzes"?<QuizList initialTopic={quizTopic}/>
+ :activeTab==="community"?<Leaderboard/>
+ :activeTab==="revision"?<div className="space-y-4"><button className="app-button secondary" onClick={()=>navigate("courses","mine")}>Back to courses</button><LearningPathView/></div>
+ :<StudentChat/>}
+ </AcademicShell>;
 }

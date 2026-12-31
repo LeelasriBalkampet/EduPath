@@ -17,6 +17,7 @@ const resourceSchema = new mongoose.Schema({
     description: {
         type: String
     },
+    sourceType: { type: String, enum: ['checked', 'search', 'manual', 'curated'] },
     suggestedAt: {
         type: Date,
         default: Date.now
@@ -76,6 +77,7 @@ const userSchema = new mongoose.Schema({
         enum: ['en', 'hi', 'te'],
         default: 'en'
     },
+    shareLeaderboard: { type: Boolean, default: false },
     topicScores: [topicScoreSchema],
     suggestedResources: [resourceSchema]
 }, {

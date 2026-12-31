@@ -11,10 +11,14 @@ const studentRoutes = require('./routes/students.cjs');
 const quizRoutes = require('./routes/quizzes.cjs');
 const chatRoutes = require('./routes/chat.cjs');
 const aiRoutes = require('./routes/ai.cjs');
+const courseRoutes = require('./routes/courses.cjs');
 
 const app = express();
 
-// Connect to MongoDB
+// Require a private signing key before accepting requests.
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 24) {
+  throw new Error('Configure JWT_SECRET with at least 24 characters in backend/.env');
+}
 connectDB();
 
 // Middleware
@@ -24,16 +28,6 @@ app.use(express.json());
 // Request logging middleware
 app.use((req, res, next) => {
   console.log(`${new Date().toISOString()} - ${req.method} ${req.path}`);
-  if (req.method !== 'GET') {
-    console.log('Body:', JSON.stringify(req.body, null, 2));
-  }
-  const oldJson = res.json;
-  res.json = function (data) {
-    if (req.path === '/api/auth/me') {
-      console.log('[DEBUG] Sending profile:', JSON.stringify(data.user?.suggestedResources?.length, null, 2), 'resources');
-    }
-    return oldJson.apply(res, arguments);
-  };
   next();
 });
 
@@ -41,7 +35,8 @@ app.use((req, res, next) => {
 app.get('/', (req, res) => {
   res.json({
     message: 'EduPath Backend is running successfully',
-    version: '2.0.0',
+    version: '2.1.0',
+    features: ['course-tracker','learning-activity','written-assessment','speech-status'],
     database: 'MongoDB'
   });
 });
@@ -52,6 +47,7 @@ app.use('/api/students', studentRoutes);
 app.use('/api/quizzes', quizRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/courses', courseRoutes);
 
 // Fallback chat endpoint (kept for backwards compatibility)
 app.post('/api/chat-fallback', (req, res) => {

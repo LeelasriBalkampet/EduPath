@@ -169,7 +169,7 @@ export default function QuizBrowser({ onBack }) {
                                                     <div className="flex items-center gap-3">
                                                         <BookOpen className="w-4 h-4 text-primary flex-shrink-0" />
                                                         <div>
-                                                            <p className="font-medium">{quiz.title}</p>
+                                                            <p className="font-medium">{quiz.title} {quiz.source === "ai" && " · AI-generated"} {quiz.retired && " · Retired"}</p>
                                                             <div className="flex items-center gap-2 mt-1">
                                                                 <span
                                                                     className={`text-xs px-2 py-0.5 rounded border capitalize ${difficultyColor(
@@ -213,7 +213,7 @@ export default function QuizBrowser({ onBack }) {
                                                                         <span className="text-muted-foreground mr-2">
                                                                             Q{idx + 1}.
                                                                         </span>
-                                                                        {q.question}
+                                                                        {q.text || q.question}
                                                                     </p>
                                                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                                                         {q.options?.map((opt, optIdx) => (

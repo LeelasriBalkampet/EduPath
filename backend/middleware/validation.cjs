@@ -6,7 +6,7 @@ const validate = (req, res, next) => {
     if (!errors.isEmpty()) {
         return res.status(400).json({
             error: 'Validation failed',
-            details: errors.array()
+            details: errors.array().map(({ msg, path }) => ({ msg, path }))
         });
     }
     next();
@@ -35,16 +35,8 @@ const validationRules = {
 
     // User login
     login: [
-        body('email')
-            .isEmail()
-            .normalizeEmail()
-            .withMessage('Valid email is required'),
-        body('password')
-            .notEmpty()
-            .withMessage('Password is required'),
-        body('role')
-            .isIn(['student', 'admin'])
-            .withMessage('Role must be student or admin')
+        body('email').isEmail().normalizeEmail().withMessage('Valid email is required'),
+        body('password').isString().notEmpty().withMessage('Password is required')
     ],
 
     // Quiz creation
@@ -94,7 +86,9 @@ const validationRules = {
         body('message')
             .trim()
             .notEmpty()
-            .withMessage('Message cannot be empty'),
+            .withMessage('Message cannot be empty')
+            .isLength({ max: 4000 })
+            .withMessage('Message must be at most 4000 characters'),
         body('language')
             .optional()
             .isIn(['en', 'hi', 'te'])

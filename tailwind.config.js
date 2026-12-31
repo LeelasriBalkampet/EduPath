@@ -5,32 +5,32 @@ export default {
   theme: {
     extend: {
       colors: {
-        background: "#f8fafc",
-        foreground: "#0f172a",
+        background: "#f5f6f2",
+        foreground: "#222b2a",
 
         card: "#ffffff",
-        border: "#e2e8f0",
+        border: "#dce2dd",
 
-        primary: "#0ea5e9",
+        primary: "#32644f",
         "primary-foreground": "#ffffff",
 
-        accent: "#f97316",
+        accent: "#44596f",
         "accent-foreground": "#ffffff",
 
-        muted: "#f1f5f9",
-        "muted-foreground": "#64748b",
+        muted: "#edf1ed",
+        "muted-foreground": "#5d6a65",
 
-        destructive: "#ef4444",
+        destructive: "#b44949",
         "destructive-foreground": "#ffffff",
 
-        success: "#22c55e",
+        success: "#3c7758",
         "success-foreground": "#ffffff",
 
-        warning: "#eab308",
+        warning: "#aa792b",
         "warning-foreground": "#ffffff",
 
         popover: "#ffffff",
-        "popover-foreground": "#0f172a",
+        "popover-foreground": "#222b2a",
       },
       borderRadius: {
         xl: "1rem",
