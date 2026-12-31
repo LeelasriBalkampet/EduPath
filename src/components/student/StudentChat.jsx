@@ -5,6 +5,7 @@ import { Send, Volume2, VolumeX, Mic, MicOff, BookOpen, User, Loader2 } from "lu
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import api from "../../utils/api";
+import { recentChatMessages } from "../../utils/chatRetention";
 
 const COPY = {
   en: { greeting: "What would you like to learn today?", detail: "Ask about any subject, request an example, or work through a concept step by step.", placeholder: "Ask a question about any subject…", choices: ["Explain photosynthesis", "How do database joins work?", "Help me understand probability"] },
@@ -41,15 +42,27 @@ export default function StudentChat() {
     let cancelled = false;
     setLoadingHistory(true);
     setHistoryError("");
+    setMessages([]);
     if (!studentId) { setLoadingHistory(false); return; }
     api.chat.getHistory(studentId).then(data => {
-      if (!cancelled) setMessages((data.messages || []).filter(m => m.role === "assistant" || m.role === "user").map(m => ({
-        id: m._id || crypto.randomUUID(), role: m.role, content: m.content, language: m.language || "en"
-      })));
+      if (!cancelled) setMessages(recentChatMessages((data.messages || []).filter(m => m.role === "assistant" || m.role === "user").map(m => ({
+        id: m._id || crypto.randomUUID(), role: m.role, content: m.content, language: m.language || "en", timestamp: m.timestamp
+      }))));
     }).catch(() => { if (!cancelled) setHistoryError("Previous messages couldn't be loaded. You can still ask a question."); })
       .finally(() => { if (!cancelled) setLoadingHistory(false); });
     return () => { cancelled = true; };
   }, [studentId]);
+
+  useEffect(() => {
+    const prune = () => setMessages(previous => {
+      const recent = recentChatMessages(previous);
+      return recent.length === previous.length ? previous : recent;
+    });
+    const timer = setInterval(prune, 60000);
+    document.addEventListener("visibilitychange", prune);
+    window.addEventListener("focus", prune);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", prune); window.removeEventListener("focus", prune); };
+  }, []);
 
   useEffect(() => {
     if (messagePane.current) messagePane.current.scrollTop = messagePane.current.scrollHeight;
@@ -65,16 +78,16 @@ export default function StudentChat() {
     const question = text.trim();
     if (!question || sendInFlight.current || loadingHistory) return;
     sendInFlight.current = true;
-    setMessages(prev => [...prev, { id: crypto.randomUUID(), role: "user", content: question, language }]);
+    setMessages(prev => recentChatMessages([...prev, { id: crypto.randomUUID(), role: "user", content: question, language, timestamp: new Date().toISOString() }]));
     setInput("");
     setIsTyping(true);
     try {
       const data = await api.chat.sendMessage(question, language);
       const content = data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("\n").trim();
       if (!content) throw new Error("The tutor did not return an answer. Please try again.");
-      if (mounted.current) setMessages(prev => [...prev, { id: crypto.randomUUID(), role: "assistant", content, language }]);
+      if (mounted.current) setMessages(prev => recentChatMessages([...prev, { id: crypto.randomUUID(), role: "assistant", content, language, timestamp: data.timestamp || new Date().toISOString() }]));
     } catch (error) {
-      if (mounted.current) setMessages(prev => [...prev, { id: crypto.randomUUID(), role: "assistant", content: error.message || "The tutor is unavailable. Try again.", language, error: true }]);
+      if (mounted.current) setMessages(prev => recentChatMessages([...prev, { id: crypto.randomUUID(), role: "assistant", content: error.message || "The tutor is unavailable. Try again.", language, error: true, timestamp: new Date().toISOString() }]));
     } finally {
       sendInFlight.current = false;
       if (mounted.current) setIsTyping(false);
@@ -118,7 +131,7 @@ export default function StudentChat() {
       <div className="tutor-bar">
         <div className="flex items-center gap-3">
           <span className="app-icon"><BookOpen size={19} /></span>
-          <div><h2 className="font-semibold">AI Study Tutor</h2><p className="text-xs text-muted-foreground">Response language: {NAMES[language]}</p></div>
+          <div><h2 className="font-semibold">AI Study Tutor</h2><p className="text-xs text-muted-foreground">Response language: {NAMES[language]} · Chat history is kept for 24 hours</p></div>
         </div>
         <label className="text-xs flex gap-2 items-center" title="Automatic uses a matching device voice or Gemini. Online sends the selected answer to Gemini.">
           Voice <select className="border rounded-lg p-2 bg-white" value={voiceMode} onChange={e=>setVoiceMode(e.target.value)}><option value="auto">Automatic</option><option value="device">Device only</option><option value="online">Online (Gemini)</option></select>

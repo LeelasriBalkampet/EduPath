@@ -4,6 +4,7 @@ const Course=require('../models/Course.cjs');
 const Progress=require('../models/CourseProgress.cjs');
 const QuizAttempt=require('../models/QuizAttempt.cjs');
 const ChatHistory=require('../models/ChatHistory.cjs');
+const {recentMessages}=require('../services/chatRetention.cjs');
 const StudyDay=require('../models/StudyDay.cjs');
 const User=require('../models/User.cjs');
 const {recommendResources,resourceKey}=require('../services/discovery.cjs');
@@ -40,7 +41,7 @@ router.get('/activity',...student,guard(async(req,res)=>{
  const events=[];
  for(const p of progress)for(const h of p.lessonHistory||[])if(h.at&&new Date(h.at)>=since)events.push({at:h.at,type:'lesson',courseId:p.courseId});
  for(const a of attempts)events.push({at:a.completedAt,type:'assessment',score:a.score,topic:a.topic,courseId:a.courseId,verificationStatus:a.verificationStatus,evidenceMethod:a.evidenceMethod,initialScore:a.initialScore,verificationScore:a.verificationScore,writtenScore:a.writtenScore});
- for(const m of chat?.messages||[])if(m.role==='user'&&m.timestamp&&new Date(m.timestamp)>=since)events.push({at:m.timestamp,type:'tutor'});
+ for(const m of recentMessages(chat?.messages||[]))if(m.role==='user')events.push({at:m.timestamp,type:'tutor'});
  res.json({events,studyDays,totalSeconds:studyDays.reduce((sum,d)=>sum+d.seconds,0)});
 }));
 // Estimate active foreground learning in 30-second pulses, without recording input content.

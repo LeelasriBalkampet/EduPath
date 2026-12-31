@@ -1,5 +1,7 @@
 const express = require('express');
+const { Types } = require('mongoose');
 const ChatHistory = require('../models/ChatHistory.cjs');
+const { recentMessages, appendChatTurn } = require('../services/chatRetention.cjs');
 const { authenticate, optionalAuth } = require('../middleware/auth.cjs');
 const { validationRules, validate } = require('../middleware/validation.cjs');
 
@@ -34,21 +36,21 @@ router.post('/speech', authenticate, async (req, res) => {
 router.post('/', optionalAuth, validationRules.chatMessage, validate, async (req, res) => {
     try {
         const { message, language = 'en' } = req.body;
+        res.set('Cache-Control', 'no-store');
 
         // Get AI response
         const { getChatResponse } = require('../services/aiService.cjs');
         let responseText;
 
         let historyMessages = [];
-        let chatHistory = null;
 
         // Fetch existing history to provide context
         if (req.user) {
             try {
-                chatHistory = await ChatHistory.findOne({ userId: req.user._id });
+                const chatHistory = await ChatHistory.findOne({ userId: req.user._id });
                 if (chatHistory && chatHistory.messages) {
                     // Send the last 10 messages for context (5 turns)
-                    historyMessages = chatHistory.messages.slice(-10);
+                    historyMessages = recentMessages(chatHistory.messages).slice(-10);
                 }
             } catch (err) {
                 console.error('Error fetching history for context:', err);
@@ -65,39 +67,22 @@ router.post('/', optionalAuth, validationRules.chatMessage, validate, async (req
             );
         }
 
-        // Save chat history if user is authenticated
+        // Store only the recent chat, without changing other student data.
+        const timestamp = new Date();
         if (req.user) {
             try {
-                let chatHistory = await ChatHistory.findOne({ userId: req.user._id });
-
-                if (!chatHistory) {
-                    chatHistory = new ChatHistory({
-                        userId: req.user._id,
-                        messages: []
-                    });
-                }
-
-                chatHistory.messages.push({
-                    role: 'user',
-                    content: message,
-                    language,
-                    timestamp: new Date()
-                });
-
-                chatHistory.messages.push({
-                    role: 'assistant',
-                    content: responseText,
-                    language,
-                    timestamp: new Date()
-                });
-
-                await chatHistory.save();
+                const turn = [
+                    { _id: new Types.ObjectId(), role: 'user', content: message, language, timestamp },
+                    { _id: new Types.ObjectId(), role: 'assistant', content: responseText, language, timestamp }
+                ];
+                await appendChatTurn(ChatHistory, req.user._id, turn, timestamp);
             } catch (historyError) {
-                console.error('Failed to save chat history:', historyError);
+                console.error('Failed to save chat history:', historyError.name, historyError.code || '');
             }
         }
 
         res.json({
+            timestamp,
             candidates: [{
                 content: {
                     parts: [{ text: responseText }]
@@ -169,6 +154,7 @@ router.get('/history/:userId', authenticate, async (req, res) => {
             return res.status(403).json({ error: 'Access denied' });
         }
 
+        res.set('Cache-Control', 'no-store');
         const chatHistory = await ChatHistory.findOne({ userId: req.params.userId });
 
         if (!chatHistory) {
@@ -176,7 +162,7 @@ router.get('/history/:userId', authenticate, async (req, res) => {
         }
 
         res.json({
-            messages: chatHistory.messages,
+            messages: recentMessages(chatHistory.messages),
             updatedAt: chatHistory.updatedAt
         });
     } catch (error) {
