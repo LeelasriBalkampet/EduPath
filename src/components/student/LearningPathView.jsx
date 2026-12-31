@@ -32,7 +32,7 @@ const RESOURCE_ICONS = {
   practice: Code,
 };
 
-export default function LearningPathView() {
+export default function LearningPathView({initialTopic=""}) {
   const { currentStudent, refreshUser } = useAuth();
   const [expandedTopic, setExpandedTopic] = useState(null);
   const [aiPlan, setAiPlan] = useState(null);
@@ -45,6 +45,7 @@ export default function LearningPathView() {
   const [confidenceLoading, setConfidenceLoading] = useState(false);
   const [initialLoadDone, setInitialLoadDone] = useState(false);
   const [planDays, setPlanDays] = useState(5);
+  const [planTopic,setPlanTopic]=useState(initialTopic);
 
   useEffect(() => {
     refreshUser();
@@ -101,7 +102,7 @@ export default function LearningPathView() {
     setAiPlanLoading(true);
     setAiPlanError(null);
     try {
-      const attemptsData = await api.quizzes.getAttempts(currentStudent?._id);
+      const attemptsData = await api.quizzes.getAttempts(currentStudent?.id || currentStudent?._id);
       const attempts = attemptsData.attempts || [];
 
       if (!attempts || attempts.length === 0) {
@@ -110,9 +111,9 @@ export default function LearningPathView() {
         return;
       }
 
-      const latestAttempt = attempts[0];
+      const latestAttempt = planTopic ? attempts.find(a=>a.topic===planTopic) : attempts[0];
       if (!latestAttempt) {
-        setAiPlanError("Could not find your latest quiz results.");
+        setAiPlanError(planTopic ? "No completed assessment found for this topic. Practice it first." : "Could not find your latest quiz results.");
         setAiPlanLoading(false);
         return;
       }
@@ -396,6 +397,13 @@ export default function LearningPathView() {
         </div>
 
         <div className="p-6">
+          <label className="block max-w-lg mx-auto mb-4 text-sm font-medium">Revision topic
+            <select className="mt-1 block w-full border rounded-lg px-3 py-2 bg-background" value={planTopic} onChange={e=>setPlanTopic(e.target.value)}>
+              <option value="">Latest completed assessment</option>
+              {[...new Set([...attemptedTopics,...(initialTopic?[initialTopic]:[])])].map(topic=><option key={topic} value={topic}>{topic}</option>)}
+            </select>
+          </label>
+          {aiPlan&&aiPlanError&&<p role="alert" className="text-destructive text-sm mb-4">{aiPlanError}</p>}
           {/* Generate Button (no plan yet) */}
           {!aiPlan && !aiPlanLoading && initialLoadDone && (
             <div className="text-center py-4">

@@ -210,13 +210,25 @@ async function syncTopic(studentId, topic) {
     if (!student) throw new Error('Student profile not found');
     const old = student.topicScores.find(t => t.topic === topic);
     if (old) Object.assign(old, topicScore); else student.topicScores.push(topicScore);
+    // The assessment-derived topic score must be saved even if a resource
+    // provider is temporarily unavailable. Resource suggestions are optional.
+    await student.save();
     if (attempts[0].score < 70) {
-        const resources = await getLearningPlan([topic]);
-        for (const resource of resources) {
-            if (!student.suggestedResources.some(r => r.topic === topic && r.url === resource.url)) student.suggestedResources.push(resource);
+        try {
+            const resources = await getLearningPlan([topic]);
+            let added = false;
+            for (const resource of resources) {
+                if (!student.suggestedResources.some(r => r.topic === topic && r.url === resource.url)) {
+                    student.suggestedResources.push(resource);
+                    added = true;
+                }
+            }
+            if (added) await student.save();
+        } catch (error) {
+            console.warn('Topic resource recommendation unavailable:', error.name);
         }
     }
-    await student.save();
+    return topicScore;
 }
 router.post('/session/:id/finish', ...student, async (req, res) => {
     try {
@@ -259,12 +271,12 @@ router.post('/session/:id/finish', ...student, async (req, res) => {
             assessmentSessionId: s._id, studentId: req.user._id, quizId: s.quizId, courseId: s.courseId, lessonId: s.lessonId, topic: s.topic,
             ...result, verificationStatus: 'verified', answers: toAnswers(initial.review), verificationAnswers: toAnswers(verification.review), initialReview: initial.review, verificationReview: verification.review, completedAt: new Date()
         } }, { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true });
-        await syncTopic(req.user._id, s.topic);
+        const topicScore = await syncTopic(req.user._id, s.topic);
         if(s.courseId && s.lessonId){
             const key='evidence.'+String(s.lessonId);
             await CourseProgress.updateOne({studentId:req.user._id,courseId:s.courseId,$or:[{[key+'.recordedAt']:{$lte:saved.completedAt}},{[key]:{$exists:false}}]},{$set:{[key]:{score:result.score,initialScore:result.initialScore,verificationScore:result.verificationScore,writtenScore:result.writtenScore,attemptId:saved._id,recordedAt:saved.completedAt}}});
         }
-        res.json({ result: { ...result, attemptId: saved._id, quizId: s.quizId, initialReview: initial.review, verificationReview: verification.review } });
+        res.json({ result: { ...result, topicScore, attemptId: saved._id, quizId: s.quizId, initialReview: initial.review, verificationReview: verification.review } });
     } catch (err) { reportError(res, err, 'Could not save assessment. Retry to recover your result.'); }
 });
 router.post('/:id/attempt', ...student, (req, res) => res.status(409).json({ error: 'Use the two-stage assessment flow. Update your EduPath frontend.' }));

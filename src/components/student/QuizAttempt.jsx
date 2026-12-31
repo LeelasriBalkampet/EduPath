@@ -3,6 +3,7 @@ import { useAuth } from "../../context/AuthContext";
 import { CheckCircle, XCircle, Target, Loader2, ShieldCheck, AlertCircle } from "lucide-react";
 import AILearningPlan from "./AILearningPlan";
 import api from "../../utils/api";
+import { topicStrength, STRENGTH_LABELS } from "../../utils/topicInsights";
 
 function Review({ title, questions }) {
   return <section className="border rounded-xl p-5 space-y-3">
@@ -66,6 +67,9 @@ export default function QuizAttempt({ session, onComplete }) {
       {result.confidenceProfile&&<div className="rounded-lg border p-3 text-left text-sm"><h3 className="font-semibold mb-2">Confidence and correctness</h3><p>Correct, confident: {result.confidenceProfile.correctConfident} · Correct, uncertain: {result.confidenceProfile.correctUncertain}</p><p>Incorrect, confident: {result.confidenceProfile.incorrectConfident} · Incorrect, uncertain: {result.confidenceProfile.incorrectUncertain}</p><p className="text-muted-foreground">Self-reported guesses: {result.confidenceProfile.guessed}. Confidence is not penalized.</p></div>}
       {!result.practiceOnly ? <>
         <div><p className="text-sm text-muted-foreground">Conservative learning score</p><p className="text-5xl font-bold">{result.score}%</p></div>
+        <section className={"result-topic-insight topic-"+topicStrength(result.topicScore?.averageScore??result.score)}>
+          <Target size={20}/><div><strong>{STRENGTH_LABELS[topicStrength(result.topicScore?.averageScore??result.score)]} {topicStrength(result.topicScore?.averageScore??result.score)==="weak"?"topic detected":"topic"}</strong><p>{currentSession.topic} · {result.topicScore ? result.topicScore.averageScore+"% topic average across "+result.topicScore.totalAttempts+" recorded attempt"+(result.topicScore.totalAttempts===1?"":"s") : result.score+"% on this assessment"}</p><small>See Weak topics on your dashboard for targeted practice.</small></div>
+        </section>
         <p className="text-sm text-muted-foreground">The lowest available assessment score guides your learning path. This is additional evidence of understanding, not proof of mastery or a cheating detector.</p>
         <p className={`rounded-lg p-3 text-sm ${result.needsReview ? "bg-warning/10 text-warning" : "bg-success/10 text-success"}`}>{result.needsReview ? "Further review recommended. The results suggest that more concept practice may help." : "Assessment completed. Your study recommendations have been updated."}</p>
       </> : <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">Follow-up was not completed. This practice score does not update your mastery dashboard or learning-path history.</p>}
