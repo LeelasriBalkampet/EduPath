@@ -2,8 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { speak, stopSpeaking, startListening, stopListening } from "../../utils/chatbot";
 import { Send, Volume2, VolumeX, Mic, MicOff, BookOpen, User, Loader2 } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import StudyMarkdown from "../StudyMarkdown";
 import api from "../../utils/api";
 import { recentChatMessages } from "../../utils/chatRetention";
 
@@ -153,7 +152,7 @@ export default function StudentChat() {
             {m.role === "assistant" && <span className="tutor-avatar"><BookOpen size={16} /></span>}
             <div className="tutor-message-body">
               <div className={`tutor-bubble ${m.role === "assistant" ? "tutor-markdown" : ""}`} lang={m.language}>
-                {m.role === "assistant" ? <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" /> }}>{m.content}</ReactMarkdown> : m.content}
+                {m.role === "assistant" ? <StudyMarkdown>{m.content}</StudyMarkdown> : m.content}
               </div>
               {m.role === "assistant" && !m.error && <button className="tutor-listen" onClick={() => handleSpeak(m)} aria-pressed={speakingId === m.id}>
                 {speakingId === m.id ? <VolumeX size={15} /> : <Volume2 size={15} />}

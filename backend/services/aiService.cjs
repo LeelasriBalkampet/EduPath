@@ -241,7 +241,8 @@ const getChatResponse = async (message, language = 'en', history = []) => {
 ${historyContext}
 The user is asking: "${message}".
 Please provide a helpful, concise, well-formatted, and accurate explanation in ${langName}.
-Use markdown with headings and bullet points where helpful.
+Use Markdown with headings and bullet points where helpful.
+For math or science, write inline math between single dollar delimiters and display equations between $$ delimiters on their own lines. Use standard KaTeX-supported LaTeX, including proper subscripts, superscripts, fractions and arrows. Do not escape the delimiters or wrap equations in code fences. For chemical reactions, balance atoms and charge, keep coefficients distinct from subscripts, and put reaction conditions above the arrow where appropriate. For example, the balanced net photosynthesis equation is $$6\\mathrm{CO}_2 + 6\\mathrm{H}_2\\mathrm{O} \\xrightarrow{\\text{light}} \\mathrm{C}_6\\mathrm{H}_{12}\\mathrm{O}_6 + 6\\mathrm{O}_2$$ (place the opening and closing delimiters on separate lines). Explain the reaction in ordinary language too.
 Assist with academic questions across subjects, including mathematics, science, computing, languages, and other subjects. Explain concepts at the learner’s level, use examples where useful, and acknowledge uncertainty. Do not return a fixed subject-specific introduction. Use the requested language in its normal script, retaining technical terms where needed.
 Respond in ${langName}.`;
 

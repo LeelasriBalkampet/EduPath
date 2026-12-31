@@ -431,3 +431,10 @@ body{font-family:Inter,"Segoe UI",Arial,sans-serif;color:var(--ink)}
 .dashboard-planning-grid .study-agenda .studio-section-head{flex-wrap:wrap}
 .studio-main>.dashboard-planning-grid,.studio-main>.topic-insights{order:0}
 @media(max-width:640px){.dashboard-planning-grid>.study-agenda,.dashboard-planning-grid>.completion-panel{flex-basis:100%}.dashboard-planning-grid>.completion-panel{display:grid;grid-template-columns:minmax(0,1fr) 125px;text-align:left}.dashboard-planning-grid>.completion-panel h2,.dashboard-planning-grid>.completion-panel p,.dashboard-planning-grid>.completion-panel button{grid-column:1}.dashboard-planning-grid>.completion-panel .completion-ring{grid-column:2;grid-row:1/4}}
+
+/* Keep the performance chart above topic insights at every viewport width. */
+.studio-main>.studio-section.performance-panel{order:0}
+/* Display maths without introducing page-level horizontal scroll on small screens. */
+.tutor-markdown .katex-display{max-width:100%;overflow-x:auto;overflow-y:hidden;padding:8px 2px;margin:12px 0;text-align:left}
+.tutor-markdown .katex-display>.katex{text-align:left}
+.tutor-markdown .katex{font-size:1.05em;overflow-wrap:normal}
