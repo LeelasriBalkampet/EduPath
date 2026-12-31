@@ -423,3 +423,11 @@ body{font-family:Inter,"Segoe UI",Arial,sans-serif;color:var(--ink)}
 .result-topic-insight>svg{flex-shrink:0}.result-topic-insight p{font-size:13px;margin:3px 0;overflow-wrap:anywhere}.result-topic-insight small{font-size:11px}
 @media(min-width:901px) and (max-width:1220px){.studio-topbar{gap:10px}.studio-nav{gap:2px}.studio-nav button{padding:8px 9px;font-size:11px}.studio-nav button svg{width:16px;height:16px}}
 @media(max-width:640px){.studio-main>.topic-insights{order:0}.topic-insights{padding:14px}.topic-stat{padding:9px 7px}.topic-stat>span{font-size:10px;gap:3px;align-items:flex-start}.topic-stat>span svg{width:14px;height:14px}.topic-stat>small{font-size:10px}.topic-insight-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}.topic-row-actions{grid-column:1/-1;display:flex;justify-content:flex-end;flex-wrap:wrap}.topic-score{font-size:19px}.topic-insights-title h2{font-size:20px}.topic-list-label{display:none}.studio-nav button{font-size:9px;min-width:0}.studio-nav button span{text-align:center;line-height:1.15;max-width:100%}}
+
+/* Planning is the first actionable dashboard row, including on mobile. */
+.dashboard-planning-grid{display:flex;flex-wrap:wrap;align-items:stretch;gap:13px;min-width:0}
+.dashboard-planning-grid>.study-agenda{flex:1.7 1 360px;min-width:0}
+.dashboard-planning-grid>.completion-panel{flex:1 1 220px;min-width:0;display:flex;justify-content:center;text-align:center}
+.dashboard-planning-grid .study-agenda .studio-section-head{flex-wrap:wrap}
+.studio-main>.dashboard-planning-grid,.studio-main>.topic-insights{order:0}
+@media(max-width:640px){.dashboard-planning-grid>.study-agenda,.dashboard-planning-grid>.completion-panel{flex-basis:100%}.dashboard-planning-grid>.completion-panel{display:grid;grid-template-columns:minmax(0,1fr) 125px;text-align:left}.dashboard-planning-grid>.completion-panel h2,.dashboard-planning-grid>.completion-panel p,.dashboard-planning-grid>.completion-panel button{grid-column:1}.dashboard-planning-grid>.completion-panel .completion-ring{grid-column:2;grid-row:1/4}}
